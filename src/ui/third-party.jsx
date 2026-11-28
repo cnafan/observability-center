@@ -69,7 +69,7 @@ export function ThirdPartyObservability() {
                                             title={card.openHint}
                                         >
                                             <IconExternal />
-                                            <span>打开 Langfuse</span>
+                                            <span>打开 {card.name}</span>
                                         </button>
                                     ) : (
                                         <span className="tobs-pending-note">组件待接入 · 点击卡片先前往官网；部署完成后在此挂接控制台</span>
