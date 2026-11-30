@@ -7,6 +7,7 @@ import { PromGraph, PromHistogram, PromLegend } from '../ui/charts';
 import { AttrChip } from '../ui/common';
 import { SignalValueList } from '../ui/dict';
 import { metricAvailability, resolveMetricCharts, toHistogram, toLineChart } from '../services/metric-map';
+import { breakdownFromShards, breakdownLabelOf, metricStatFromShards } from '../services/obs-adapter';
 
 export function MetricContent({ dim, task, charts }) {
     const band = Number.isNaN(Date.parse(task.startedAt))
@@ -134,6 +135,27 @@ export function MetricContent({ dim, task, charts }) {
     );
 }
 
+/** API 模式：直方图/计数器行的聚合展示值——histogram → avg（Σsum/Σcount）+ 观测次数；counter → 累计末值。 */
+function aggregateDisplayValue(metricEntry, base, signals) {
+    if (!base) return null;
+    const unit = metricEntry.unit || '';
+    const sums = (signals || []).filter((s) => s.metric === base + '_sum');
+    const counts = (signals || []).filter((s) => s.metric === base + '_count');
+    const lastOf = (s) => (s.samples && s.samples.length ? s.samples[s.samples.length - 1].value : 0);
+    if (sums.length || counts.length) {
+        const sumTotal = sums.reduce((a, s) => a + (lastOf(s) || 0), 0);
+        const countTotal = counts.reduce((a, s) => a + (lastOf(s) || 0), 0);
+        const avg = countTotal > 0 ? sumTotal / countTotal : null;
+        return { display: avg == null ? null : fmtValue(unit, avg), count: countTotal };
+    }
+    const baseEntry = (signals || []).find((s) => s.metric === base);
+    if (baseEntry && baseEntry.samples && baseEntry.samples.length) {
+        const v = baseEntry.samples[baseEntry.samples.length - 1].value;
+        return { display: fmtValue(unit, v), count: null };
+    }
+    return null;
+}
+
 export function MetricPromTab({ task, dataset, charts = null }) {
     const usingApi = !!charts;
     const mockCharts = dataset?.charts;
@@ -143,6 +165,7 @@ export function MetricPromTab({ task, dataset, charts = null }) {
     const [view, setView] = useState('graph'); // graph | table
     const [dimFilter, setDimFilter] = useState('all');
     const metric = allMetrics.find((m) => m.name === expr) || allMetrics[0];
+    const unit = metric?.unit || '';
 
     // 图表数据：API 模式按目录名映射到查询服务信号；模拟模式直接读预生成的 charts
     const resolved = usingApi ? resolveMetricCharts(metric?.name, charts) : null;
@@ -153,6 +176,17 @@ export function MetricPromTab({ task, dataset, charts = null }) {
         ? (resolved?.hist ? toHistogram(resolved.base, resolved.hist, metric?.unit) : null)
         : mockCharts?.histograms?.[metric?.name];
     const metricMissing = usingApi && resolved?.status === 'missing';
+    const breakdownLabel = usingApi ? breakdownLabelOf(metric?.name) : null;
+    const breakdown = usingApi && resolved?.status === 'ok' && breakdownLabel
+        ? breakdownFromShards(resolved.base, breakdownLabel, task.signals || []) : [];
+    const maxAvg = Math.max(...breakdown.map((b) => b.avg), 0.0001);
+    const stat = usingApi && resolved?.status === 'ok'
+        ? metricStatFromShards(resolved.base, task.signals || []) : null;
+    const breakdownLabelText = {
+        'gen_ai.agent.a2a.operation.name': '操作类型',
+        'gen_ai.agent.a2at.workflow.step': '工作流步骤',
+        'gen_ai.agent.a2at.substep.name': '子步骤',
+    }[breakdownLabel] || '维度';
     const availability = usingApi ? metricAvailability(allMetrics.map((m) => m.name), charts) : null;
 
     const band = Number.isNaN(Date.parse(task.startedAt))
@@ -227,25 +261,75 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                         查询服务未返回该指标的数据{resolved?.reason ? `（${resolved.reason}）` : ''}。该指标可能在此运行中未被触发，或服务端尚未导出。
                     </div>
                 )}
-                {view === 'graph' && !metricMissing && !line && !hist && (
+                {view === 'graph' && usingApi && !metricMissing && breakdownLabel && breakdown.length > 0 && (
+                    <div className="obs-panel obs-metric-breakdown">
+                        <div className="obs-panel-title">
+                            <span>分解 · 按 {breakdownLabelText}</span>
+                            <span className="obs-panel-note">条形 = avg（Σsum 末值 / Σcount 末值）· 标注调用次数</span>
+                        </div>
+                        {breakdown.map((row) => (
+                            <div key={row.label} className="obs-metric-bar-row">
+                                <span className="obs-metric-bar-label" title={row.label}>{row.label}</span>
+                                <span className="obs-metric-bar-track">
+                                    <span
+                                        className="obs-metric-bar-fill"
+                                        style={{ width: `${Math.max((row.avg / maxAvg) * 100, 1.5)}%` }}
+                                    />
+                                </span>
+                                <span className="obs-metric-bar-val">
+                                    {unit === 'ms' ? fmtMs(row.avg) : `${row.avg.toFixed(3)} ${unit || ''}`}
+                                    {' · '}
+                                    {row.count} 次
+                                </span>
+                            </div>
+                        ))}
+                    </div>
+                )}
+                {view === 'graph' && usingApi && !metricMissing && (!breakdownLabel || breakdown.length === 0) && stat && stat.avg != null && (
+                    <div className="obs-metric-grid">
+                        <div className="obs-chip">
+                            <span className="obs-chip-value">{unit === 'ms' ? fmtMs(stat.avg) : `${stat.avg.toFixed(3)} ${unit || ''}`}</span>
+                            <span className="obs-chip-label">平均耗时 · Σsum / Σcount</span>
+                        </div>
+                        <div className="obs-chip">
+                            <span className="obs-chip-value">{stat.count ?? '—'}</span>
+                            <span className="obs-chip-label">观测次数</span>
+                        </div>
+                        <div className="obs-chip">
+                            <span className="obs-chip-value">{unit === 'ms' ? fmtMs(stat.sum) : `${(stat.sum ?? 0).toFixed(3)} ${unit || ''}`}</span>
+                            <span className="obs-chip-label">Σsum 累计</span>
+                        </div>
+                    </div>
+                )}
+                {view === 'graph' && usingApi && !metricMissing && (!breakdownLabel || breakdown.length === 0) && stat && stat.value != null && (
+                    <div className="obs-metric-grid">
+                        <div className="obs-chip">
+                            <span className="obs-chip-value">{fmtValue(metric?.unit, stat.value)}</span>
+                            <span className="obs-chip-label">累计值（本次执行）</span>
+                        </div>
+                    </div>
+                )}
+                {view === 'graph' && usingApi && !metricMissing && (!breakdownLabel || breakdown.length === 0) && stat && stat.avg == null && stat.value == null && (
                     <div className="obs-sig-none obs-prom-missing">此运行在该时间窗口内没有该信号的采样点。</div>
                 )}
-                {view === 'graph' && line && (
+                {view === 'graph' && !usingApi && line && metric?.type !== 'histogram' && (
                     <>
                         <div className="obs-prom-charts-grid">
                             <div className="obs-chart-cell">
                                 <div className="obs-chart-cell-title">折线图 · {line.label}</div>
                                 <PromGraph line={line} band={band} />
                             </div>
-                            {hist && (
-                                <div className="obs-chart-cell">
-                                    <div className="obs-chart-cell-title">直方图 · {hist.label}</div>
-                                    <PromHistogram hist={hist} />
-                                </div>
-                            )}
                         </div>
                         <PromLegend line={line} />
                     </>
+                )}
+                {view === 'graph' && !usingApi && hist && metric?.type === 'histogram' && (
+                    <div className="obs-prom-charts-grid">
+                        <div className="obs-chart-cell">
+                            <div className="obs-chart-cell-title">直方图 · {hist.label}</div>
+                            <PromHistogram hist={hist} />
+                        </div>
+                    </div>
                 )}
                 {view === 'table' && (
                     <table className="obs-ops-table obs-prom-table">
@@ -289,13 +373,14 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                         ))}
                     </div>
                 </div>
-                <table className="obs-ops-table obs-prom-table">
+                <table className="obs-ops-table obs-prom-table obs-prom-table-query">
                     <thead><tr><th>维度</th><th>指标</th><th>类型</th><th>单位</th><th>当前值（本任务）</th></tr></thead>
                     <tbody>
                         {filtered.map((m) => {
                             const base = usingApi ? resolveMetricCharts(m.name, charts).base : null;
+                            const agg = usingApi ? aggregateDisplayValue(m, base, task.signals) : null;
                             const vals = (task.signals || [])
-                                .filter((s) => (usingApi ? (base && (s.metric === base || s.metric.startsWith(base + '_'))) : s.metric === m.name))
+                                .filter((s) => (usingApi ? false : s.metric === m.name))
                                 .flatMap((s) => s.samples || []);
                             const isSel = m.name === metric?.name;
                             return (
@@ -312,9 +397,16 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                                     <td>{m.type === 'histogram' ? '直方图' : '计数器'}</td>
                                     <td>{m.unit || '—'}</td>
                                     <td>
-                                        {vals.length
-                                            ? vals.map((s, i) => <span key={i} className="obs-sig-val" style={{ marginRight: 10 }}>{fmtValue(m.unit, s.value)}</span>)
-                                            : <span className="obs-sig-none">未触发</span>}
+                                        {usingApi
+                                            ? (agg
+                                                ? <>
+                                                    <span className="obs-sig-val">{agg.display}</span>
+                                                    {agg.count != null && <span className="obs-sig-none" style={{ marginLeft: 6 }}>{agg.count} 次观测</span>}
+                                                </>
+                                                : <span className="obs-sig-none">未触发</span>)
+                                            : vals.length
+                                                ? vals.map((s, i) => <span key={i} className="obs-sig-val" style={{ marginRight: 10 }}>{fmtValue(m.unit, s.value)}</span>)
+                                                : <span className="obs-sig-none">未触发</span>}
                                     </td>
                                 </tr>
                             );

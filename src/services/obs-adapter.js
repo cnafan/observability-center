@@ -529,3 +529,63 @@ export function buildListMeta(list) {
         nextCursor: list?.nextCursor ?? null,
     };
 }
+
+/* ---------------- 单任务视角：按分解标签聚合（Prometheus 形态 series → 分解条形/单值） ---------------- */
+
+/** 单任务内多次观测、可按语义分组的信号 → 分解标签。未列出的 duration 类 → 单值卡。 */
+const BREAKDOWN_LABEL = {
+    'gen_ai.client.operation.duration': 'gen_ai.agent.a2a.operation.name',
+    'gen_ai.agent.a2at.step.duration': 'gen_ai.agent.a2at.workflow.step',
+    'gen_ai.agent.a2at.substep.duration': 'gen_ai.agent.a2at.substep.name',
+};
+
+export function breakdownLabelOf(metricName) {
+    return BREAKDOWN_LABEL[metricName] || null;
+}
+
+const lastSampleValue = (entry) => (entry.samples && entry.samples.length
+    ? entry.samples[entry.samples.length - 1].value : null);
+
+function shardEntries(signals, base, suffix) {
+    return (signals || []).filter((s) => s.metric === base + suffix);
+}
+
+/** sum/count 分片 → { avg, count, sum }；counter → { value }。base 为查询服务分片基名。 */
+export function metricStatFromShards(base, signals) {
+    if (!base || !signals) return null;
+    const sums = shardEntries(signals, base, '_sum');
+    const counts = shardEntries(signals, base, '_count');
+    if (sums.length || counts.length) {
+        const sumTotal = sums.reduce((acc, s) => acc + (lastSampleValue(s) || 0), 0);
+        const countTotal = counts.reduce((acc, s) => acc + (lastSampleValue(s) || 0), 0);
+        const avg = countTotal > 0 ? sumTotal / countTotal : null;
+        return { avg, count: countTotal, sum: sumTotal };
+    }
+    const baseEntry = (signals || []).find((s) => s.metric === base);
+    if (baseEntry) {
+        const v = lastSampleValue(baseEntry);
+        if (v != null) return { value: v };
+    }
+    return { value: null };
+}
+
+/** 按分解标签分组：[{ label, sum, count, avg }]，按 avg 降序。 */
+export function breakdownFromShards(base, labelKey, signals) {
+    if (!base || !labelKey || !signals) return [];
+    const groups = new Map();
+    for (const s of shardEntries(signals, base, '_sum')) {
+        const k = (s.samples?.[0]?.attributes || {})[labelKey] ?? '(其他)';
+        const g = groups.get(k) || { sum: 0, count: 0 };
+        g.sum += lastSampleValue(s) || 0;
+        groups.set(k, g);
+    }
+    for (const s of shardEntries(signals, base, '_count')) {
+        const k = (s.samples?.[0]?.attributes || {})[labelKey] ?? '(其他)';
+        const g = groups.get(k) || { sum: 0, count: 0 };
+        g.count += lastSampleValue(s) || 0;
+        groups.set(k, g);
+    }
+    return [...groups.entries()]
+        .map(([label, { sum, count }]) => ({ label, sum, count, avg: count > 0 ? sum / count : 0 }))
+        .sort((a, b) => b.avg - a.avg);
+}

@@ -1868,3 +1868,19 @@ html.dark .tobs-card-ready:focus-visible {
 html.dark .tobs-card-foot {
     border-top-color: rgba(127, 127, 127, 0.22);
 }
+
+/* Metric 查询结果表：固定布局 + 行内换行（防止长指标名/多值把表格撑出页面） */
+.obs-prom-table-query { width: 100%; table-layout: fixed; }
+.obs-prom-table th, .obs-prom-table td { overflow-wrap: anywhere; word-break: break-word; vertical-align: top; }
+.obs-prom-table-query th:nth-child(1), .obs-prom-table-query td:nth-child(1) { width: 64px; }
+.obs-prom-table-query th:nth-child(3), .obs-prom-table-query td:nth-child(3) { width: 60px; }
+.obs-prom-table-query th:nth-child(4), .obs-prom-table-query td:nth-child(4) { width: 52px; }
+.obs-prom-table-query th:nth-child(5), .obs-prom-table-query td:nth-child(5) { width: 30%; }
+
+/* Metric 页 · 分解条形图（单任务视角，按标签聚合 avg） */
+.obs-metric-breakdown { margin-top: 12px; }
+.obs-metric-bar-row { display: flex; align-items: center; gap: 10px; margin: 7px 0; }
+.obs-metric-bar-label { flex: 0 0 200px; font-size: 12px; overflow-wrap: anywhere; opacity: .85; }
+.obs-metric-bar-track { flex: 1 1 auto; height: 12px; border-radius: 4px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
+.obs-metric-bar-fill { display: block; height: 100%; border-radius: 4px; background: #2563eb; }
+.obs-metric-bar-val { flex: 0 0 auto; font-size: 12px; opacity: .75; white-space: nowrap; }
