@@ -51,6 +51,17 @@ class StorageQueryTests(unittest.TestCase):
             self.assertEqual(metrics["collection"]["scope"], "service")
             self.assertTrue(metrics["partial"])
 
+    def test_single_jvm_report_uses_case_service_name_for_metrics(self):
+        report = {"runId": "single", "case": "success", "transportMode": "http", "history": []}
+        self.assertEqual(self.repo._report_service_name(report), "complaint-demo-success")
+        self.assertEqual(self.repo._metric_service_names(report, self.root / "single.json", None),
+                         ["complaint-demo-success"])
+        report["case"] = "authorization-denied"
+        self.assertEqual(self.repo._report_service_name(report), "complaint-demo-authorization-denied")
+        report["serviceName"] = "explicit-service"
+        self.assertEqual(self.repo._report_service_name(report), "explicit-service")
+        self.assertEqual(self.repo._report_service_name({"transportMode": "multi-http"}), "complaint-waimo")
+
     def test_unavailable_source_is_reported(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value="abc"), \
              patch.object(self.repo, "_request_json", side_effect=SourceUnavailable("offline")):

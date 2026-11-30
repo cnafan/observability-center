@@ -182,7 +182,7 @@ class WorkflowRepository:
                 "name": report.get("case", "workflow"), "status": "success" if report.get("success") else "error",
                 "startedAt": started_at.isoformat().replace("+00:00", "Z"), "durationMs": duration_ms,
                 "traceId": trace_id or "", "spanCount": trace.get("spanCount", 0),
-                "serviceName": report.get("serviceName", "complaint-waimo"),
+                "serviceName": self._report_service_name(report),
                 "metricServiceNames": self._metric_service_names(report, path, metric_service_name),
                 "steps": [{"name": item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
 
@@ -202,8 +202,16 @@ class WorkflowRepository:
         storage_path = report_path.with_name(report_path.stem + ".storage.json")
         return self._read_json(storage_path) if storage_path.exists() else {}
 
+    @staticmethod
+    def _report_service_name(report):
+        if report.get("serviceName"):
+            return report["serviceName"]
+        if report.get("transportMode") in ("memory", "http") and report.get("case") in ("success", "authorization-denied"):
+            return "complaint-demo-" + report["case"]
+        return "complaint-waimo"
+
     def _metric_service_names(self, report, report_path, storage_service_name):
-        services = [storage_service_name or report.get("serviceName", "complaint-waimo")]
+        services = [storage_service_name or self._report_service_name(report)]
         run_id = report["runId"]
         for role_path in report_path.parent.glob(run_id + ".*.json"):
             try:
