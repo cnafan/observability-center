@@ -110,10 +110,10 @@ function Get-TraceVerification {
                 parentSpanId = $_.parentSpanId
             }
         })
-    $workflowSpans = @($spans | Where-Object { $_.name -eq 'a2at.workflow' })
+    $workflowSpans = @($spans | Where-Object { $_.name -eq 'workflow' })
     $rootWorkflowSpans = @($workflowSpans | Where-Object { [string]::IsNullOrWhiteSpace($_.parentSpanId) })
-    $stepSpans = @($spans | Where-Object { $_.name -like 'a2at.step.*' })
-    $substepSpans = @($spans | Where-Object { $_.name -like 'a2at.substep.*' })
+    $stepSpans = @($spans | Where-Object { $_.name -like 'step.*' })
+    $substepSpans = @($spans | Where-Object { $_.name -like 'substep.*' })
     $sendMessageSpans = @($spans | Where-Object { $_.name -eq 'SendMessage' })
     $waimoWorkflowRoots = @($rootWorkflowSpans | Where-Object { $_.serviceName -eq 'complaint-waimo' })
     $waimoSteps = @($stepSpans | Where-Object { $_.serviceName -eq 'complaint-waimo' })
@@ -126,7 +126,7 @@ function Get-TraceVerification {
     $substepParentFailures = @(
         foreach ($substep in $substepSpans) {
             $parent = $spanById[[string]$substep.parentSpanId]
-            if ($null -eq $parent -or $parent.name -notlike 'a2at.step.*' -or $parent.serviceName -ne $substep.serviceName) {
+            if ($null -eq $parent -or $parent.name -notlike 'step.*' -or $parent.serviceName -ne $substep.serviceName) {
                 [ordered]@{
                     spanId = $substep.spanId
                     name = $substep.name
@@ -140,13 +140,13 @@ function Get-TraceVerification {
     $substepsParentedToStep = $substepSpans.Count -gt 0 -and $substepParentFailures.Count -eq 0
 
     $requiredWaimoSubsteps = @(
-        [pscustomobject]@{ name = 'a2at.substep.complaint-ticket-intake'; parent = 'a2at.step.投诉受理' },
-        [pscustomobject]@{ name = 'a2at.substep.complaint-intent-recognition'; parent = 'a2at.step.投诉识别' },
-        [pscustomobject]@{ name = 'a2at.substep.complaint-localization'; parent = 'a2at.step.定界定位' },
-        [pscustomobject]@{ name = 'a2at.substep.agent-card-search'; parent = 'a2at.step.检索传输智能体' }
+        [pscustomobject]@{ name = 'substep.complaint-ticket-intake'; parent = 'step.投诉受理' },
+        [pscustomobject]@{ name = 'substep.complaint-intent-recognition'; parent = 'step.投诉识别' },
+        [pscustomobject]@{ name = 'substep.complaint-localization'; parent = 'step.定界定位' },
+        [pscustomobject]@{ name = 'substep.agent-card-search'; parent = 'step.检索传输智能体' }
     )
     if ($Case -eq 'success') {
-        $requiredWaimoSubsteps += [pscustomobject]@{ name = 'a2at.substep.complaint-closure'; parent = 'a2at.step.投诉报结' }
+        $requiredWaimoSubsteps += [pscustomobject]@{ name = 'substep.complaint-closure'; parent = 'step.投诉报结' }
     }
     $waimoSubstepFailures = @(
         foreach ($expected in $requiredWaimoSubsteps) {
@@ -171,7 +171,7 @@ function Get-TraceVerification {
     )
     $requiredWaimoSubstepsParented = $waimoSubstepFailures.Count -eq 0
 
-    $waimoDiagnosticSteps = @($waimoSteps | Where-Object { $_.name -eq 'a2at.step.投诉诊断处置' })
+    $waimoDiagnosticSteps = @($waimoSteps | Where-Object { $_.name -eq 'step.投诉诊断处置' })
     $waimoClientSendMessages = @($sendMessageSpans | Where-Object {
             $_.serviceName -eq 'complaint-waimo' -and $_.kind -eq 3
         })
@@ -367,11 +367,11 @@ try {
     }
     if ($traceFound) {
         $workflowSummary = @($traceResult.response.summaries |
-                Where-Object { $_.rootOperationName -eq 'a2at.workflow' -and $_.traceId -eq $runTraceIds[0] } |
+                Where-Object { $_.rootOperationName -eq 'workflow' -and $_.traceId -eq $runTraceIds[0] } |
                 Sort-Object { [Int64]$_.maxStartTimeUnixNano } -Descending |
                 Select-Object -First 1)
         if ($workflowSummary.Count -eq 0) {
-            $failures.Add('No a2at.workflow root trace was found for this run')
+            $failures.Add('No workflow root trace was found for this run')
         } else {
             $traceId = [string]$workflowSummary[0].traceId
             $traceDetailsUri = "http://127.0.0.1:16686/api/v3/traces/$traceId"

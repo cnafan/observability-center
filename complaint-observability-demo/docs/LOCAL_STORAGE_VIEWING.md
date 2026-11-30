@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | Metrics | [Prometheus Graph](http://127.0.0.1:19090/graph) | 刚结束运行时，可在 Query 输入 `{__name__=~"gen_ai_.*"}` 查看当前样本；历史运行请使用下方 `last_over_time` 查询。 |
 | Metrics（跨时间块） | [Thanos Query](http://127.0.0.1:11902/graph) | 使用与 Prometheus 相同的 PromQL；需要跨 Prometheus 时间块查询时使用。 |
-| Trace | [Jaeger UI](http://127.0.0.1:16686/) | Service 依次选择四个 `complaint-*` 服务，Operation 保持 All，Lookback 选择本次运行的时间范围，点击 Find Traces。打开 WAIMO 的 `a2at.workflow` 记录后可展开同一调用链的所有 Span。 |
+| Trace | [Jaeger UI](http://127.0.0.1:16686/) | Service 依次选择四个 `complaint-*` 服务，Operation 保持 All，Lookback 选择本次运行的时间范围，点击 Find Traces。打开 WAIMO 的 `workflow` 记录后可展开同一调用链的所有 Span。 |
 | Log | 无 | 默认 Compose 没有启动 OpenSearch Dashboards，因此没有可供浏览日志的内置页面；当前只能使用 OpenSearch REST API。 |
 
 ### Prometheus 页面操作
@@ -128,10 +128,10 @@ histogram_quantile(
 ### Jaeger 页面操作
 
 1. 打开 Jaeger UI，**不要保持 `All Services`**。它会包含 Jaeger 自己处理页面/API 请求的 Trace；结果中 `Services` 显示 `jaeger`，Trace Name 为 `jaeger: /api/...` 的行都不是 demo 数据。
-2. Service 选择 `complaint-waimo`；Span Name 选择 `a2at.workflow`。如果下拉框未立即刷新，先选中 Service，等待 Span Name 下拉框加载后再选择。
+2. Service 选择 `complaint-waimo`；Span Name 选择 `workflow`。如果下拉框未立即刷新，先选中 Service，等待 Span Name 下拉框加载后再选择。
 3. Lookback 需要覆盖 demo 的实际运行时刻。刚结束运行可选 Last 1 hour；若运行结束较久，改选 Last 6 hours、Last 24 hours 或 Custom。
 4. 点击 Find Traces。每一行表示一条完整调用链：Trace Name 是根 Span 名称，Services 是该调用链涉及的服务，Spans 是 Span 数，Duration 是端到端耗时，Start Time 是开始时刻。
-5. 打开一条 `a2at.workflow` 记录，展开 `a2at.workflow`、`a2at.step.*` 与 `SendMessage`，可查看 WAIMO → Transport → West/East 的父子调用关系和每个 Span 的属性、事件与耗时。
+5. 打开一条 `workflow` 记录，展开 `workflow`、`step.*` 与 `SendMessage`，可查看 WAIMO → Transport → West/East 的父子调用关系和每个 Span 的属性、事件与耗时。
 6. 要检查某个角色实际收到的全部调用，返回 Search 页，Service 改为 `complaint-transport`、`complaint-west`、`complaint-east`，Span Name 保持 All，分别查询一次。
 7. 授权拒绝案例选择 `authorization-denied` 的运行窗口，可看到失败的 `SendMessage` 与未继续执行的后续步骤。
 
@@ -182,9 +182,9 @@ Invoke-RestMethod "http://127.0.0.1:19090/api/v1/query?query=$query"
 打开 [Jaeger UI](http://127.0.0.1:16686/)。按以下顺序查看：
 
 1. 在 Service 中选择 `complaint-waimo`。
-2. 在 Operation 中选择 `a2at.workflow`。
+2. 在 Operation 中选择 `workflow`。
 3. 点击 Find Traces，打开本次运行对应的 Trace。
-4. 展开 WAIMO workflow、Transport workflow、`a2at.step.*` 与 `SendMessage` span，检查 WAIMO → Transport → OMC 的调用层次；A/Z 两端诊断应是 Transport 下的并行分支。
+4. 展开 WAIMO workflow、Transport workflow、`step.*` 与 `SendMessage` span，检查 WAIMO → Transport → OMC 的调用层次；A/Z 两端诊断应是 Transport 下的并行分支。
 
 Jaeger 原始 API：
 

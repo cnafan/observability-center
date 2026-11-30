@@ -191,7 +191,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         String skill = String.valueOf(metadata.getOrDefault("demo.skill", "unknown"));
         if ("authorization-t".equals(extension)) {
             attributes.put("authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
-            attributes.put("authorization.policy.operation.type", "tunnel-optimization");
+            attributes.put("authorization.policy.operation.type", "modify");
             return;
         }
         if ("notification-t".equals(extension)) {

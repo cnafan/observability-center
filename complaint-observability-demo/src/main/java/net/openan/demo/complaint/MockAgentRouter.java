@@ -169,7 +169,7 @@ final class MockAgentRouter {
                     server.error();
                 }
                 observe.log(
-                        "gen_ai.agent.a2at.message",
+                        "message",
                         result.getFailureCode() == null ? LogSeverity.INFO : LogSeverity.ERROR,
         result.getFailureCode() == null
             ? "MockAgent completed " + skill
@@ -212,7 +212,7 @@ final class MockAgentRouter {
                 observe.metric("substep.count", 1, substepMetric);
                 if (skill.equals("Network Operation Authorization") || skill.equals("Network Operation Authorization Request")) {
                     String authorizationResult = success ? "allowed" : "authorization.denied".equals(result.getFailureCode()) ? "denied" : "error";
-                    Map<String, Object> authMetric = Map.of("authorization.policy.operation.type", "tunnel-optimization", "authorization.result", authorizationResult);
+                    Map<String, Object> authMetric = Map.of("authorization.policy.operation.type", "modify", "authorization.result", authorizationResult);
                     if (skill.equals("Network Operation Authorization")) {
                         observe.metric("authorization.preauthorize.count", 1, authMetric);
                         observe.metric("authorization.preauthorize.duration", (System.nanoTime() - started) / 1_000_000.0, authMetric);
@@ -253,7 +253,7 @@ final class MockAgentRouter {
       case "authorization-t" -> {
         attributes.put(
             "authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
-        attributes.put("authorization.policy.operation.type", "tunnel-optimization");
+        attributes.put("authorization.policy.operation.type", "modify");
       }
       case "notification-t" -> {
         attributes.put("notification.topic", notificationTopic(skill));
@@ -392,7 +392,7 @@ final class MockAgentRouter {
     try (ObservationSpan negotiation =
         observe.trace("SendStreamingMessage-negotiation", SignalKind.SERVER, propose, parent)) {
       observe.log(
-          "gen_ai.agent.a2at.message",
+          "message",
           LogSeverity.INFO,
           "West-GD NETSpirit requested cvlan and subinterface details",
           propose,
@@ -402,7 +402,7 @@ final class MockAgentRouter {
       accepted.put("negotiation.performative", "accept");
       accepted.put("negotiation.result", "agreed");
       observe.log(
-          "gen_ai.agent.a2at.message",
+          "message",
           LogSeverity.INFO,
           "Transport Complaint Agent supplied cvlan=409 and accepted the diagnosis continuation",
           accepted,

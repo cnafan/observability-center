@@ -100,7 +100,7 @@ DemoMain / RoleMain / HostMain
 
 协议层的 `task_id`、`context_id`、trace ID 与 PSOP ID、引擎 execution ID、业务 `run_id` 分开保存。这样可以用业务 ID 查报告，再用协议 ID 和 trace ID 查观测数据。
 
-当前单 JVM 的 A2A-T client/server 是真实 SDK 编排器；`memory` 模式使用内存 client，`http` 模式使用 A2A Java SDK 的 `A2ATransport` 和 `DefaultWorkflowEngineClient`，通过四张 AgentCard 访问内嵌 HTTP 服务。四 JVM 模式复用同一套 AgentCard、Task-T 消息和 HTTP client，把 WAIMO、Transport、West、East 拆到四个 Java 进程。入口先创建 `a2at.workflow` parent span，供 Workflow Engine 的异步 dispatch 线程使用；嵌套任务按 `task_id` 保存调用方 span，跨到 SDK worker 后再恢复。HTTP client 在没有当前有效 span 时以对应 parent 创建 A2A client span，已有当前 span 时保留当前父级。出站注入 W3C `traceparent`，服务端 AgentExecutor 入口提取并建立当前上下文；Jaeger 中 engine workflow/step 与 A2A 链路共享同一条 trace，A2A client → A2A server → nested task 的直接父子关系继续保留。
+当前单 JVM 的 A2A-T client/server 是真实 SDK 编排器；`memory` 模式使用内存 client，`http` 模式使用 A2A Java SDK 的 `A2ATransport` 和 `DefaultWorkflowEngineClient`，通过四张 AgentCard 访问内嵌 HTTP 服务。四 JVM 模式复用同一套 AgentCard、Task-T 消息和 HTTP client，把 WAIMO、Transport、West、East 拆到四个 Java 进程。入口先创建 `workflow` parent span，供 Workflow Engine 的异步 dispatch 线程使用；嵌套任务按 `task_id` 保存调用方 span，跨到 SDK worker 后再恢复。HTTP client 在没有当前有效 span 时以对应 parent 创建 A2A client span，已有当前 span 时保留当前父级。出站注入 W3C `traceparent`，服务端 AgentExecutor 入口提取并建立当前上下文；Jaeger 中 engine workflow/step 与 A2A 链路共享同一条 trace，A2A client → A2A server → nested task 的直接父子关系继续保留。
 
 ## 5. 观测信号设计
 

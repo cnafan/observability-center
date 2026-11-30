@@ -108,7 +108,7 @@ MockAgent 并不调用真实网络系统或大模型。`StaticLlmClient` 让 A2A
 
 ## 4. Trace 如何连成一条调用链
 
-WAIMO 开始执行时创建根 `a2at.workflow` span。Workflow Engine 继续产生 workflow/step span；A2A 客户端在 `SendMessage` 前创建 CLIENT span，并把 W3C `traceparent` 注入 HTTP header。目标 Agent 的 HTTP 服务提取 header 后，把它设为当前上下文，再创建处理 span。
+WAIMO 开始执行时创建根 `workflow` span。Workflow Engine 继续产生 workflow/step span；A2A 客户端在 `SendMessage` 前创建 CLIENT span，并把 W3C `traceparent` 注入 HTTP header。目标 Agent 的 HTTP 服务提取 header 后，把它设为当前上下文，再创建处理 span。
 
 Workflow Engine 的任务派发存在异步边界。`TraceParentRegistry` 以 `task_id` 保存显式父 span；如果异步线程没有 `Context.current()`，客户端会从注册表取回父 span。这样 WAIMO → Transport 和 Transport → OMC 不会因线程切换而断开 Trace。
 
@@ -140,7 +140,7 @@ flowchart LR
 
 | 产生位置 | Trace | Metric | Log |
 | --- | --- | --- | --- |
-| Workflow Engine 的 `ExecutePsop` | `a2at.workflow`、`a2at.step.<step>` | workflow 次数/耗时、step 耗时 | workflow 与 step 的 started/completed/failed |
+| Workflow Engine 的 `ExecutePsop` | `workflow`、`step.<step>` | workflow 次数/耗时、step 耗时 | workflow 与 step 的 started/completed/failed |
 | A2A 客户端运行时 | `SendMessage` CLIENT | `gen_ai.client.operation.duration` | 无额外业务日志 |
 | MockAgent Router | `SendMessage` SERVER 及任务处理 span | Task-T 次数/耗时、substep 耗时、通知次数、授权预校验次数/耗时 | Task-T 消息日志、`demo.task` 业务记录 |
 
