@@ -83,6 +83,26 @@ class StorageQueryTests(unittest.TestCase):
         self.assertTrue(result["partial"])
         self.assertEqual(len(request.call_args.args[1]["query"]["bool"]["should"]), 2)
 
+    def test_trace_details_supply_real_time_without_storage_report(self):
+        trace = {"result": {"resourceSpans": [{"scopeSpans": [{"spans": [
+            {"traceId": "abc", "startTimeUnixNano": "1000000000", "endTimeUnixNano": "3500000000"},
+            {"traceId": "abc", "startTimeUnixNano": "2000000000", "endTimeUnixNano": "3000000000"}]}]}]}}
+        with patch.object(self.repo, "_trace_id_for_run", return_value="abc"), \
+             patch.object(self.repo, "_request_json", return_value=trace):
+            task = self.repo.find("run-1")
+        self.assertEqual(task["startedAt"], "1970-01-01T00:00:01Z")
+        self.assertEqual(task["durationMs"], 2500)
+        self.assertEqual(task["spanCount"], 2)
+
+    def test_new_catalog_metrics_are_selectable(self):
+        task = {"runId": "run-1", "workflowId": "w", "spanCount": 0,
+                "startedAt": "2026-11-28T00:00:00Z", "durationMs": 1000, "metricServiceNames": ["complaint-waimo"]}
+        with patch.object(self.repo, "_prom_query_range", return_value=[]) as query:
+            for key in ("taskCount", "stepCount", "substepCount", "authorizationExecuteCount", "inputTokens", "outputTokens", "streamingDurationCount"):
+                result = self.repo.metrics(task, {"metric": key})
+                self.assertEqual(len(result["signals"]), 1, key)
+                self.assertIn(self.repo.METRICS[key], query.call_args.args[0])
+
     def test_unavailable_source_is_reported(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value="abc"), \
              patch.object(self.repo, "_request_json", side_effect=SourceUnavailable("offline")):

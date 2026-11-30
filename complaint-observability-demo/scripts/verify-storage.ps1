@@ -21,7 +21,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$RunId,
-    [ValidateSet('success', 'authorization-denied')]
+    [ValidateSet('success', 'authorization-denied', 'diagnosis-failed')]
     [string]$Case = 'success',
     [string]$ServiceName = "complaint-demo-$Case",
     [ValidateRange(5, 300)]
@@ -211,7 +211,8 @@ function Get-TraceVerification {
         'gen_ai.agent.version'
     )
     $transportInbound = @($sendMessageSpans | Where-Object {
-            $_.serviceName -eq 'complaint-transport' -and $_.kind -eq 2
+            $_.serviceName -eq 'complaint-transport' -and $_.kind -eq 2 `
+                -and $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'task-t'
         })
     $waimoClientSpanIds = @($waimoDiagnosticSendMessages | ForEach-Object { $_.spanId })
     $transportInboundFromWaimo = @($transportInbound | Where-Object {
@@ -231,7 +232,7 @@ function Get-TraceVerification {
         -and $transportInboundWithCompleteAttributes.Count -eq $transportInbound.Count
     # Check extension attributes in the same trace, not only generic parent closure.
     $negotiationSpans = @($spans | Where-Object {
-            $_.serviceName -eq 'complaint-transport' -and $_.name -eq 'SendStreamingMessage' `
+            $_.serviceName -eq 'complaint-transport' -and $_.kind -eq 2 -and $_.name -eq 'SendMessage' `
                 -and $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'negotiation-t' `
                 -and -not [string]::IsNullOrWhiteSpace($_.attributes['gen_ai.agent.a2at.negotiation.id'])
         })
@@ -246,8 +247,22 @@ function Get-TraceVerification {
                         -and $_.serviceName -eq 'complaint-transport' -and $_.kind -eq 3
                 }).Count -eq 0
         })
-    $negotiationPresent = $negotiationSpans.Count -gt 0
-    $authorizationPresent = $missingAuthorizationStages.Count -eq 0
+    $negotiationPresent = @($negotiationSpans | Where-Object {
+            $parent = $spanById[[string]$_.parentSpanId]
+            $null -ne $parent -and $parent.serviceName -eq 'complaint-west' -and $parent.kind -eq 3 `
+                -and $parent.name -eq 'SendMessage' `
+                -and $parent.attributes['gen_ai.agent.a2at.extension.name'] -eq 'negotiation-t'
+        }).Count -gt 0
+    $requiredNotifications = if ($Case -eq 'success') { 4 } elseif ($Case -eq 'authorization-denied') { 1 } else { 0 }
+    $notificationPairs = @($sendMessageSpans | Where-Object {
+            $_.serviceName -eq 'complaint-waimo' -and $_.kind -eq 2 `
+                -and $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'notification-t' `
+                -and $spanById.ContainsKey([string]$_.parentSpanId) `
+                -and $spanById[[string]$_.parentSpanId].serviceName -eq 'complaint-transport' `
+                -and $spanById[[string]$_.parentSpanId].kind -eq 3
+        })
+    $notificationsPresent = $notificationPairs.Count -ge $requiredNotifications
+    $authorizationPresent = $Case -eq 'diagnosis-failed' -or $missingAuthorizationStages.Count -eq 0
     $valid = $spans.Count -gt 0 `
         -and $traceIds.Count -eq 1 `
         -and $workflowSpans.Count -gt 0 `
@@ -263,6 +278,7 @@ function Get-TraceVerification {
         -and $transportWorkflowLinked `
         -and $transportInboundAttributesComplete `
         -and $negotiationPresent `
+        -and $notificationsPresent `
         -and $authorizationPresent
     return [pscustomobject]@{
         valid = $valid
@@ -291,6 +307,8 @@ function Get-TraceVerification {
         requiredTransportInboundAttributes = $requiredInboundAttributes
         negotiationPresent = $negotiationPresent
         negotiationSpanCount = $negotiationSpans.Count
+        notificationPairCount = $notificationPairs.Count
+        notificationsPresent = $notificationsPresent
         authorizationPresent = $authorizationPresent
         missingAuthorizationStages = $missingAuthorizationStages
         spans = $spans

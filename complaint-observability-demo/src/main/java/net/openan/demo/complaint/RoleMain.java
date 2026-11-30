@@ -41,6 +41,7 @@ import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import net.openan.observability.Observability;
+import net.openan.observability.LogSeverity;
 import net.openan.observability.ObservabilitySdk;
 import net.openan.observability.SdkConfig;
 import org.a2aproject.sdk.spec.AgentCard;
@@ -79,22 +80,25 @@ public final class RoleMain {
             Path env = Path.of(System.getProperty("demo.a2at.env", "src/main/resources/a2at/demo.env"));
             TaskTCodec taskT = new TaskTCodec(env);
             Observability observe = sdk.observe();
+            observe.log("agent.lcm", LogSeverity.INFO, "Agent process starting",
+                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "starting"), (net.openan.observability.ObservationSpan) null);
             TraceParentRegistry traceParents = new TraceParentRegistry(null);
             if (spec == RoleSpec.TRANSPORT) {
                 WorkflowEngineClientConfig config = clientConfig();
                 AgentCard west = card(RoleSpec.WEST, "demo.west.url");
                 AgentCard east = card(RoleSpec.EAST, "demo.east.url");
                 AgentCard transport = HttpMockAgentServer.agentCard(spec.agentName(), publicUrl);
+                AgentCard waimo = card(RoleSpec.WAIMO, "demo.waimo.url");
                 AgentCard selectedOmc = HttpMockAgentServer.agentCard(
                         "Selected OMC Agent", west.supportedInterfaces().get(0).url());
                 ownedClient = DefaultWorkflowEngineClient.owning(
                         new A2ATransport(
-                                List.of(transport, west, east, selectedOmc),
+                                List.of(transport, west, east, selectedOmc, waimo),
                                 new SocketA2AJavaClientRuntime(
                                         config.getSendTimeoutSeconds(), observe, null, traceParents),
                                 config),
                         config);
-                client = new LocalTaskWorkflowEngineClient(new HttpWorkflowEngineClient(ownedClient), observe, spec.agentName());
+                client = new LocalTaskWorkflowEngineClient(new HttpWorkflowEngineClient(ownedClient), observe, spec.agentName(), traceParents);
                 server = HttpMockAgentServer.start(
                         spec.agentName(),
                         new MockAgentRouter(
@@ -108,13 +112,23 @@ public final class RoleMain {
                         publicUrl,
                         shutdown::countDown);
             } else {
+                if (spec == RoleSpec.WEST) {
+                    WorkflowEngineClientConfig config = clientConfig();
+                    ownedClient = DefaultWorkflowEngineClient.owning(
+                            new A2ATransport(List.of(card(RoleSpec.TRANSPORT, "demo.transport.url")),
+                                    new SocketA2AJavaClientRuntime(config.getSendTimeoutSeconds(), observe, null, traceParents), config),
+                            config);
+                    client = new HttpWorkflowEngineClient(ownedClient);
+                }
                 server = HttpMockAgentServer.start(
                         spec.agentName(),
-                        new MockAgentRouter(caseName, observe, taskT, null, traceParents),
+                        new MockAgentRouter(caseName, observe, taskT, client, traceParents),
                         port,
                         publicUrl,
                         shutdown::countDown);
             }
+            observe.log("agent.lcm", LogSeverity.INFO, "Agent service ready",
+                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "running"), (net.openan.observability.ObservationSpan) null);
             System.out.println("ROLE=" + spec.roleName());
             System.out.println("ROLE_URL=" + server.url());
             System.out.println("ROLE_SERVICE=" + serviceName);
@@ -140,7 +154,7 @@ public final class RoleMain {
                                             traceParents),
                                     config),
                             config);
-                    client = new LocalTaskWorkflowEngineClient(new HttpWorkflowEngineClient(ownedClient), observe, spec.agentName());
+                    client = new LocalTaskWorkflowEngineClient(new HttpWorkflowEngineClient(ownedClient), observe, spec.agentName(), traceParents);
                     workflowReport = executeWorkflow(
                             caseName,
                             runId,
@@ -166,9 +180,9 @@ public final class RoleMain {
                 System.out.flush();
             }
             shutdown.await(365, TimeUnit.DAYS);
-            if (!flushed) {
-                flushed = sdk.flush(10, TimeUnit.SECONDS);
-            }
+            observe.log("agent.lcm", LogSeverity.INFO, "Agent service stopping",
+                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "stopping"), (net.openan.observability.ObservationSpan) null);
+            flushed = sdk.flush(10, TimeUnit.SECONDS);
         } finally {
             if (ownedClient != null) {
                 ownedClient.close();
@@ -309,8 +323,8 @@ public final class RoleMain {
     }
 
     private static void validateCase(String caseName) {
-        if (!caseName.equals("success") && !caseName.equals("authorization-denied")) {
-            throw new IllegalArgumentException("demo.case must be success or authorization-denied");
+        if (!caseName.equals("success") && !caseName.equals("authorization-denied") && !caseName.equals("diagnosis-failed")) {
+            throw new IllegalArgumentException("demo.case must be success, authorization-denied or diagnosis-failed");
         }
     }
 

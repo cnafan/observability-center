@@ -71,16 +71,17 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 当前已用 `wsl-storage-success-20261126` 和 `wsl-storage-denied-20261126` 完成两条路径的存储验收；两次均查到 Metric、Trace、Log，原始查询保存在对应的 `.storage.json` 文件中。
 
-协商过程使用固定测试数据在 Transport 侧模拟；`SendStreamingMessage` Span 带有 `negotiation-t` 属性，用于展示模拟协商信号，不代表 West 与 Transport 已完成真实流式通信。授权校验和授权请求通过 `SendMessage` 发往选定的 OMC，展开 Span 属性可查看 `authorization-t` 和授权阶段。存储验收还会检查协商 Span 与两个授权阶段。
+四进程模式中，West 在诊断期间通过 A2A `SendMessage` 向 Transport 请求缺失的 CVLAN 和子接口；Transport 返回模拟数据，West 检查回复后继续诊断。Transport 在本地完成 PSOP 上报子步骤，并通过 A2A 向 WAIMO 发送根因、方案、结果和 SLA 通知。授权校验和授权请求通过 `SendMessage` 发往选定的 OMC。存储验收检查协商和通知消息的跨进程父子关系以及授权阶段；当前没有真实流式通信。
 
 四个独立 JVM 的演示入口：
 
 ```powershell
 .\scripts\run-four-jvm.ps1 -Case success -RunId complaint-four-success-001
 .\scripts\run-four-jvm.ps1 -Case authorization-denied -RunId complaint-four-denied-001
+.\scripts\run-four-jvm.ps1 -Case diagnosis-failed -RunId complaint-four-diagnosis-failed-001
 ```
 
-两个场景分别模拟处理成功和动网操作授权拒绝；它们是预设故事线，不能代表真实网络故障或真实授权结果。为便于观察不同任务的耗时，本地子步骤和接收端任务使用根据 run ID、Agent 和 skill 计算的 10–50 ms 模拟处理延时；这些时间不是网络时延，也不能用于性能评估。同一 run ID 和任务的模拟延时可复现。任务开始和结果日志会注明模拟执行；需要采集信号时增加 `-EnableTelemetry`。
+三个场景分别模拟处理成功、动网操作授权拒绝和 West 诊断不可用；它们是预设故事线，不能代表真实网络故障或真实授权结果。诊断失败会使执行引擎中止流程，不会继续授权或抢通，也不会伪造失败结果上报。为便于观察不同任务的耗时，本地子步骤和接收端任务使用根据 run ID、Agent 和 skill 计算的 10–50 ms 模拟处理延时；这些时间不是网络时延，也不能用于性能评估。同一 run ID 和任务的模拟延时可复现。任务开始和结果日志会注明模拟执行；需要采集信号时增加 `-EnableTelemetry`。
 
 Linux 使用原生 Bash 入口，不依赖 PowerShell 或 WSL。安装 JDK 17、Maven、Python 3、`curl` 和 Docker Compose 后，执行：
 
@@ -91,7 +92,7 @@ ENABLE_TELEMETRY=true scripts/linux/run-four-jvm.sh success complaint-linux-four
 scripts/linux/stop-storage.sh
 ```
 
-`run-four-jvm.sh` 会启动 West、East、Transport、WAIMO 四个 JVM，等待 AgentCard，运行并验收成功或授权拒绝分支，再以 HTTP shutdown 停止角色进程。`start-storage.sh` 与 `stop-storage.sh` 直接调用 Linux Docker Compose。
+`run-four-jvm.sh` 会启动 West、East、Transport、WAIMO 四个 JVM，等待 AgentCard，运行并验收所选场景，再以 HTTP shutdown 停止角色进程。`start-storage.sh` 与 `stop-storage.sh` 直接调用 Linux Docker Compose。
 
 脚本会先构建运行时 classpath，按顺序等待四张 AgentCard 就绪，工作流结束后通过 `/admin/shutdown` 让各角色写出
 `artifacts/<run_id>.<role>.json`。`verify-multiprocess.ps1` 会检查七步/五步终态、跨 JVM 的诊断并发窗口、授权拒绝分支和各角色记录。

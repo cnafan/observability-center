@@ -79,8 +79,8 @@ const hist = toHistogram(dur.base, dur.hist, 'ms');
 check('toHistogram: buckets non-negative, +Inf last, counts sum to cumulative', hist.buckets.length > 2 && hist.buckets[hist.buckets.length - 1].inf && hist.buckets.every((b) => b.count >= 0));
 const cnt = resolveMetricCharts('gen_ai.agent.a2at.workflow.count', charts);
 check('resolve workflow.count -> line (counter)', cnt.status === 'ok' && cnt.line && !cnt.hist);
-const token = resolveMetricCharts('gen_ai.client.token.usage', charts);
-check('resolve token.usage -> reported missing (service does not export it) — surfaced honestly', token.status === 'missing', JSON.stringify(token));
+const token = resolveMetricCharts('gen_ai.client.inference.usage.input_tokens', charts);
+check('input token usage is either available or identified as empty/unsupported', ['ok', 'empty', 'unsupported'].includes(token.status), JSON.stringify(token));
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

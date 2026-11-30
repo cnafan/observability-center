@@ -21,7 +21,7 @@
 param(
     [Parameter(Mandatory = $true)]
     [string]$RunId,
-    [ValidateSet('success', 'authorization-denied')]
+    [ValidateSet('success', 'authorization-denied', 'diagnosis-failed')]
     [string]$Case = 'success'
 )
 
@@ -59,6 +59,10 @@ foreach ($role in $roleNames) {
 $transportRecords = @($roleReports | Where-Object { $_.role -eq 'transport' } | ForEach-Object { $_.agentRecords })
 $westRecords = @($roleReports | Where-Object { $_.role -eq 'west' } | ForEach-Object { $_.agentRecords })
 $eastRecords = @($roleReports | Where-Object { $_.role -eq 'east' } | ForEach-Object { $_.agentRecords })
+$waimoRecords = @($roleReports | Where-Object { $_.role -eq 'waimo' } | ForEach-Object { $_.agentRecords })
+if (@($transportRecords | Where-Object { $_.skill -eq 'Information Negotiation' -and $_.status -eq 'completed' }).Count -ne 1 -or $transportRecords.Count -ne 1) {
+    $failures.Add('Transport did not receive exactly one information negotiation request')
+}
 
 if ($Case -eq 'success') {
     if (-not $report.success) { $failures.Add('success case did not complete') }
@@ -69,7 +73,9 @@ if ($Case -eq 'success') {
         }
     }
     if (-not ($history.step -contains '投诉报结')) { $failures.Add('WAIMO closure step is missing') }
-    if (@($transportRecords).Count -ne 0) { $failures.Add('Transport-owned PSOP subtasks were sent through A2A instead of running locally') }
+    foreach ($skill in @('Root Cause Summarization', 'Restoration Plan Notification', 'Restoration Notification', 'Restoration Result Reply')) {
+        if (@($waimoRecords | Where-Object { $_.skill -eq $skill -and $_.status -eq 'completed' }).Count -ne 1) { $failures.Add("WAIMO notification missing: $skill") }
+    }
     if (@($westRecords | Where-Object { $_.step -eq '双侧根因定位' -and $_.status -eq 'completed' }).Count -ne 1) {
         $failures.Add('West OMC diagnosis record is missing')
     }
@@ -81,7 +87,7 @@ if ($Case -eq 'success') {
             $failures.Add("Selected OMC step did not complete: $step")
         }
     }
-} else {
+} elseif ($Case -eq 'authorization-denied') {
     if ($report.success) { $failures.Add('authorization-denied case unexpectedly succeeded') }
     if ($history.Count -ne 5) { $failures.Add("expected 5 history entries, got $($history.Count)") }
     if (-not ($history.step -contains '投诉诊断处置')) { $failures.Add('failed dispatch step is missing') }
@@ -89,7 +95,11 @@ if ($Case -eq 'success') {
     if (@($westRecords | Where-Object { $_.step -eq '动网操作授权' -and $_.status -eq 'failed' -and $_.errorCode -eq 'authorization.denied' }).Count -ne 1) {
         $failures.Add('Selected OMC authorization denial record is missing')
     }
-    if (@($transportRecords).Count -ne 0) { $failures.Add('Transport-owned PSOP subtasks were sent through A2A after authorization denial') }
+    if (@($waimoRecords | Where-Object { $_.skill -eq 'Root Cause Summarization' -and $_.status -eq 'completed' }).Count -ne 1) { $failures.Add('WAIMO root cause notification missing') }
+} else {
+    if ($report.success -or $history.Count -ne 5 -or $history.step -contains '投诉报结') { $failures.Add('diagnosis-failed workflow state invalid') }
+    if (@($westRecords | Where-Object { $_.step -eq '双侧根因定位' -and $_.status -eq 'failed' -and $_.errorCode -eq 'diagnosis.unavailable' }).Count -ne 1) { $failures.Add('West diagnosis failure record missing') }
+    if (@($westRecords | Where-Object { $_.step -eq '授权校验' -or $_.step -eq '抢通执行' }).Count -gt 0) { $failures.Add('Authorization or repair ran after diagnosis failed') }
 }
 
 $summary = [ordered]@{

@@ -74,6 +74,15 @@ final class A2AObservationAttributes {
         addText(attributes, "context_id", string(metadata, "demo.run_id"));
     }
 
+    static void addNegotiation(Map<String, Object> attributes, Map<String, Object> metadata) {
+        attributes.put("extension.name", "negotiation-t");
+        for (String key : List.of("negotiation.id", "negotiation.performative", "negotiation.result")) {
+            addText(attributes, key, string(metadata, "demo." + key));
+        }
+        Object round = metadata.get("demo.negotiation.round");
+        if (round instanceof Number) attributes.put("negotiation.round", ((Number) round).longValue());
+    }
+
     private static String string(Map<String, Object> metadata, String key) {
         return metadata == null || metadata.get(key) == null ? null : String.valueOf(metadata.get(key));
     }

@@ -36,6 +36,15 @@ class WorkflowRepository:
 
     METRICS = {
         "workflowCount": "gen_ai_agent_a2at_workflow_count_total",
+        "stepCount": "gen_ai_agent_a2at_step_count_total",
+        "substepCount": "gen_ai_agent_a2at_substep_count_total",
+        "taskCount": "gen_ai_agent_a2at_task_count_total",
+        "authorizationExecuteCount": "gen_ai_agent_a2at_authorization_execute_count_total",
+        "inputTokens": "gen_ai_client_inference_usage_input_tokens_total",
+        "outputTokens": "gen_ai_client_inference_usage_output_tokens_total",
+        "streamingDurationCount": "gen_ai_agent_a2a_streaming_duration_seconds_count",
+        "streamingDurationSum": "gen_ai_agent_a2a_streaming_duration_seconds_sum",
+        "streamingDurationBuckets": "gen_ai_agent_a2a_streaming_duration_seconds_bucket",
         "workflowDurationCount": "gen_ai_agent_a2at_workflow_duration_milliseconds_count",
         "workflowDurationSum": "gen_ai_agent_a2at_workflow_duration_milliseconds_sum",
         "workflowDurationBuckets": "gen_ai_agent_a2at_workflow_duration_milliseconds_bucket",
@@ -161,7 +170,7 @@ class WorkflowRepository:
                 continue
             result = self._prom_query_range(metric + "{" + labels + "}", start, end, query.get("step", "15s"))
             signals.append({"name": key, "metric": metric,
-                            "unit": ("s" if metric.endswith(("_seconds_count", "_seconds_sum", "_seconds_bucket")) and key.endswith("Sum") else "ms" if "DurationSum" in key else "count"), "series": result})
+                            "unit": ("{token}" if key in ("inputTokens", "outputTokens") else "s" if metric.endswith("_seconds_sum") else "ms" if "DurationSum" in key else "count"), "series": result})
         has_metric = any(signal["series"] for signal in signals)
         return {"runId": task["runId"], "workflowId": task["workflowId"],
                 "collection": {"from": start.isoformat(), "to": end.isoformat(),
@@ -179,6 +188,18 @@ class WorkflowRepository:
         verification = ((storage.get("trace") or {}).get("verification") or {})
         trace_id = (verification.get("traceIds") or [None])[0] or self._trace_id_for_run(report["runId"])
         trace = next((item for item in summaries if item.get("traceId") == trace_id), {})
+        if trace_id and not trace:
+            try:
+                payload = self._request_json(self.jaeger_url + "/api/v3/traces/" + trace_id)
+                spans = [span for resource in payload.get("result", {}).get("resourceSpans", [])
+                         for scope in resource.get("scopeSpans", []) for span in scope.get("spans", [])
+                         if span.get("traceId") == trace_id]
+                if spans:
+                    trace = {"minStartTimeUnixNano": min(int(s["startTimeUnixNano"]) for s in spans),
+                             "maxEndTimeUnixNano": max(int(s["endTimeUnixNano"]) for s in spans),
+                             "spanCount": len(spans)}
+            except (SourceUnavailable, KeyError, TypeError, ValueError):
+                pass
         metric_results = ((((storage.get("metric") or {}).get("response") or {}).get("data") or {}).get("result") or [])
         metric_service_name = ((metric_results[0].get("metric") or {}).get("service_name") if metric_results else None)
         start_ns, end_ns = int(trace.get("minStartTimeUnixNano", "0")), int(trace.get("maxEndTimeUnixNano", "0"))
@@ -247,9 +268,10 @@ class WorkflowRepository:
 
     def _metric_window(self, task, query):
         start = datetime.fromisoformat(task["startedAt"].replace("Z", "+00:00"))
-        end = start + timedelta(milliseconds=max(task["durationMs"], 1_000))
+        end = start + timedelta(milliseconds=max(task["durationMs"], 1_000)) + timedelta(seconds=30)
+        start -= timedelta(seconds=15)
         if query.get("windowMin"):
-            end = start + timedelta(minutes=min(max(int(query["windowMin"]), 1), 60))
+            end = start + timedelta(seconds=15, minutes=min(max(int(query["windowMin"]), 1), 60))
         return start, end
 
     def _prom_query_range(self, expression, start, end, step):

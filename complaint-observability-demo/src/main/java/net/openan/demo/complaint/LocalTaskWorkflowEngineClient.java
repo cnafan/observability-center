@@ -40,11 +40,13 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
     private final WorkflowEngineClient delegate;
     private final Observability observe;
     private final String localAgentName;
+    private final TraceParentRegistry traceParents;
 
-    LocalTaskWorkflowEngineClient(WorkflowEngineClient delegate, Observability observe, String localAgentName) {
+    LocalTaskWorkflowEngineClient(WorkflowEngineClient delegate, Observability observe, String localAgentName, TraceParentRegistry traceParents) {
         this.delegate = delegate;
         this.observe = observe;
         this.localAgentName = localAgentName;
+        this.traceParents = traceParents;
     }
 
     @Override public CompletableFuture<SendMessageResult> sendTask(String agentName, MessageContent content) {
@@ -73,7 +75,7 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
         String skill = text(metadata, "demo.skill", "local-work");
         String runId = text(metadata, "demo.run_id", "unknown");
         long started = System.nanoTime();
-        Map<String, Object> attributes = Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed");
+        Map<String, Object> attributes = Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "running");
         try (ObservationSpan substep = observe.trace("substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
             try (var scope = substep.makeCurrent()) {
                 observe.logRecord("demo.task", LogSeverity.INFO, "Simulated local substep started: " + skill,
@@ -81,18 +83,42 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
                                 "status", "started", "simulation", "true"), null, null, null);
             }
             simulatedDelay(runId, skill);
+            if (localAgentName.equals("Transport Complaint Agent") && isNotification(skill)) {
+                String taskId = text(metadata, "demo.task_id", "unknown");
+                if (traceParents != null) traceParents.register(taskId, substep);
+                SendMessageResult notification;
+                try (var scope = substep.makeCurrent()) {
+                    notification = delegate.sendTask("WAIMO Complaint Agent", content).join();
+                } catch (RuntimeException error) {
+                    notification = SendMessageResult.builder().taskState("TASK_STATE_FAILED")
+                            .failureCode("notification.transport").failureMessage(error.toString()).build();
+                }
+                if (notification == null || notification.getFailureCode() != null
+                        || !"TASK_STATE_COMPLETED".equals(notification.getTaskState())) {
+                    observe.metric("substep.count", 1, Map.of("gen_ai.agent.name", localAgentName, "substep.status", "failed"));
+                    observe.metric("substep.duration", (System.nanoTime() - started) / 1_000_000.0,
+                            Map.of("gen_ai.agent.name", localAgentName, "substep.status", "failed"));
+                    substep.attributes(Map.of("substep.status", "failed"));
+                    observe.log("substep", LogSeverity.ERROR, "Notification delivery failed: " + skill,
+                            Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "failed", "workflow.step.name", step), substep);
+                    substep.error();
+                    return CompletableFuture.completedFuture(notification == null
+                            ? SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("notification.empty").failureMessage("WAIMO returned no notification result").build()
+                            : notification);
+                }
+            }
             observe.log("substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
                     Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed", "workflow.step.name", step), substep);
             Map<String, Object> metricAttributes = Map.of("gen_ai.agent.name", localAgentName, "substep.status", "success");
             observe.metric("substep.duration", (System.nanoTime() - started) / 1_000_000.0, metricAttributes);
             observe.metric("substep.count", 1, metricAttributes);
-            // These PSOP skills model a successful notification inside the local mock agent.
-            if (skill.contains("Notification") || skill.equals("Restoration Result Reply") || skill.equals("Root Cause Summarization")) {
-                observe.metric("notification.count", 1, Map.of("notification.topic", MockAgentRouter.notificationTopic(skill), "notification.result", "sent"));
-            }
+            substep.attributes(Map.of("substep.status", "completed"));
             substep.ok();
             return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_COMPLETED").text("Local substep completed: " + skill).build());
         }
+    }
+    private static boolean isNotification(String skill) {
+        return skill.contains("Notification") || skill.equals("Restoration Result Reply") || skill.equals("Root Cause Summarization");
     }
     private static void simulatedDelay(String runId, String skill) {
         // Repeatable per run and skill; this represents mock processing, not measured network latency.

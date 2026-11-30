@@ -15,13 +15,18 @@ const NAME_TO_BASE = {
     'gen_ai.agent.a2at.task.duration': 'gen_ai_agent_a2at_task_duration_milliseconds',
     'gen_ai.agent.a2at.task.count': 'gen_ai_agent_a2at_task_count_total',
     'gen_ai.agent.a2at.step.duration': 'gen_ai_agent_a2at_step_duration_milliseconds',
+    'gen_ai.agent.a2at.step.count': 'gen_ai_agent_a2at_step_count_total',
     'gen_ai.agent.a2at.substep.duration': 'gen_ai_agent_a2at_substep_duration_milliseconds',
+    'gen_ai.agent.a2at.substep.count': 'gen_ai_agent_a2at_substep_count_total',
+    'gen_ai.agent.a2at.authorization.execute.count': 'gen_ai_agent_a2at_authorization_execute_count_total',
+    'gen_ai.client.inference.usage.input_tokens': 'gen_ai_client_inference_usage_input_tokens_total',
+    'gen_ai.client.inference.usage.output_tokens': 'gen_ai_client_inference_usage_output_tokens_total',
     'gen_ai.agent.a2at.authorization.preauthorize.count': 'gen_ai_agent_a2at_authorization_preauthorize_count_total',
     'gen_ai.agent.a2at.authorization.preauthorize.duration': 'gen_ai_agent_a2at_authorization_preauthorize_duration_milliseconds',
     'gen_ai.agent.a2at.notification.count': 'gen_ai_agent_a2at_notification_count_total',
     'gen_ai.agent.a2at.negotiation.count': 'gen_ai_agent_a2at_negotiation_count_total',
     'gen_ai.agent.a2at.negotiation.rounds': 'gen_ai_agent_a2at_negotiation_rounds',
-    'gen_ai.agent.a2a.streaming.duration': 'gen_ai_agent_a2a_streaming_duration_milliseconds',
+    'gen_ai.agent.a2a.streaming.duration': 'gen_ai_agent_a2a_streaming_duration_seconds',
     'gen_ai.client.operation.duration': 'gen_ai_client_operation_duration_seconds',
 };
 
@@ -34,12 +39,14 @@ const NAME_TO_BASE = {
  */
 export function resolveMetricCharts(metricName, charts) {
     const base = NAME_TO_BASE[metricName];
-    if (!base) return { status: 'missing', base: null, reason: '目录中无此指标的查询服务映射' };
+    if (!base) return { status: 'unsupported', base: null, reason: '页面没有配置此指标的映射' };
+    if (!charts || !Array.isArray(charts.supported)) return { status: 'unavailable', base, reason: '指标数据源不可用' };
     const hist = charts?.histograms?.[base] || null;
     // histogram 型指标：时序折线画 _count（采样次数随时间变化），直方图展示分布；
     // counter/gauge 型：直接画其本身。
     const line = hist ? (charts?.counts?.[base] || null) : (charts?.lines?.[base] || null);
-    if (!hist && !line) return { status: 'missing', base, reason: '查询服务未返回该指标的数据' };
+    if (!charts?.supported?.includes(base)) return { status: 'unsupported', base, reason: '查询服务未返回此指标' };
+    if (!(hist?.length || line?.length)) return { status: 'empty', base, reason: '当前时间窗口没有采样数据' };
 
     let avg = null;
     let count = null;

@@ -175,7 +175,7 @@ export function MetricPromTab({ task, dataset, charts = null }) {
     const hist = usingApi
         ? (resolved?.hist ? toHistogram(resolved.base, resolved.hist, metric?.unit) : null)
         : mockCharts?.histograms?.[metric?.name];
-    const metricMissing = usingApi && resolved?.status === 'missing';
+    const metricMissing = usingApi && resolved?.status !== 'ok';
     const breakdownLabel = usingApi ? breakdownLabelOf(metric?.name) : null;
     const breakdown = usingApi && resolved?.status === 'ok' && breakdownLabel
         ? breakdownFromShards(resolved.base, breakdownLabel, task.signals || []) : [];
@@ -222,7 +222,7 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                             <optgroup key={t.key} label={t.label}>
                                 {allMetrics.filter((m) => m.dim === t.key).map((m) => (
                                     <option key={m.name} value={m.name}>
-                                        {m.name}{availability && availability[m.name] !== 'ok' ? '（查询服务未提供）' : ''}
+                                        {m.name}{availability?.[m.name] === 'empty' ? '（当前窗口无数据）' : availability?.[m.name] === 'unsupported' ? '（接口未提供）' : availability?.[m.name] === 'unavailable' ? '（数据源不可用）' : ''}
                                     </option>
                                 ))}
                             </optgroup>
@@ -258,7 +258,7 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                 {metric?.desc && <div className="obs-prom-desc">含义：{metric.desc}</div>}
                 {view === 'graph' && metricMissing && (
                     <div className="obs-sig-none obs-prom-missing">
-                        查询服务未返回该指标的数据{resolved?.reason ? `（${resolved.reason}）` : ''}。该指标可能在此运行中未被触发，或服务端尚未导出。
+                        {resolved?.reason || '暂时无法获取指标数据'}。当前窗口无数据可能是场景未触发或信号未上报。
                     </div>
                 )}
                 {view === 'graph' && usingApi && !metricMissing && breakdownLabel && breakdown.length > 0 && (

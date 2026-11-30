@@ -259,6 +259,7 @@ final class MockAgentRouter {
     Map<String, Object> attributes = new LinkedHashMap<>();
     attributes.put("extension.name", extension);
     switch (extension) {
+      case "negotiation-t" -> A2AObservationAttributes.addNegotiation(attributes, metadata);
       case "authorization-t" -> {
         attributes.put(
             "authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
@@ -266,10 +267,6 @@ final class MockAgentRouter {
       }
       case "notification-t" -> {
         attributes.put("notification.topic", notificationTopic(skill));
-        attributes.put(
-            "push.notification.url",
-            "https://notification.demo.local/complaints/"
-                + metadata.getOrDefault("demo.run_id", "unknown"));
       }
       default -> A2AObservationAttributes.addTaskT(attributes, metadata);
     }
@@ -290,6 +287,20 @@ final class MockAgentRouter {
             Map<String, Object> attributes,
             long started,
             MessageContent content) {
+    if ("Information Negotiation".equals(skill) && "Transport Complaint Agent".equals(agentName)) {
+      return success(agentName, "cvlan=409; subinterface=GigabitEthernet0/0/1.409", step, skill, runId, started);
+    }
+    if (regionalClient != null && "West-GD NETSpirit".equals(agentName)
+        && "双侧根因定位".equals(step) && "Leased-Line Fault Locating and Restoration".equals(skill)) {
+      SendMessageResult response = requestMissingInformation(runId, parent);
+      if (response.getFailureCode() != null || !"TASK_STATE_COMPLETED".equals(response.getTaskState())
+          || response.getText() == null || !response.getText().contains("cvlan=") || !response.getText().contains("subinterface=")) {
+        return failure(agentName, step, skill, runId, started, "negotiation.failed", "Transport did not provide the missing diagnosis information");
+      }
+      if ("diagnosis-failed".equals(caseName)) {
+        return failure(agentName, step, skill, runId, started, "diagnosis.unavailable", "Simulated West network diagnostics unavailable after information exchange");
+      }
+    }
     if (transportWorkflow != null
         && agentName.equals("Transport Complaint Agent")
                 && skill.equals("Leased-Line Complaint Diagnosis")) {
@@ -306,6 +317,7 @@ final class MockAgentRouter {
           "authorization.denied",
           "Network operation authorization denied");
     }
+
         if ("authorization-denied".equals(caseName) && skill.contains("Complaint Handling Dispatch")) {
             return processRestorationDenied(agentName, step, skill, runId, parent, attributes, started);
         }
@@ -345,6 +357,48 @@ final class MockAgentRouter {
         return success(agentName, "MockAgent completed " + skill, step, skill, runId, started);
     }
 
+    private SendMessageResult requestMissingInformation(String runId, ObservationSpan parent) {
+        Map<String, Object> payload = taskT.startInformationNegotiation(
+                "A端诊断缺少cvlan和子接口信息，请补充。", Map.of("site", "A", "issue", "missing-cvlan"));
+        Map<String, Object> context = NegotiationPayloadMapper.extractContextMap(payload);
+        String negotiationId = String.valueOf(context.get("negotiationId"));
+        String taskId = UUID.randomUUID().toString();
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("demo.run_id", runId);
+        metadata.put("demo.task_id", taskId);
+        metadata.put("demo.step", "双侧根因定位");
+        metadata.put("demo.skill", "Information Negotiation");
+        metadata.put("demo.extension.name", "negotiation-t");
+        metadata.put("demo.negotiation.id", negotiationId);
+        metadata.put("demo.negotiation.round", 1);
+        metadata.put("demo.negotiation.performative", "propose");
+        metadata.put("demo.negotiation.result", "in-progress");
+        metadata.put("demo.negotiation.payload", payload);
+        if (traceParents != null) traceParents.register(taskId, parent);
+        Map<String, Object> proposal = new LinkedHashMap<>();
+        A2AObservationAttributes.addNegotiation(proposal, metadata);
+        observe.log("message", LogSeverity.INFO, "West requests missing cvlan and subinterface", proposal, parent);
+        SendMessageResult result;
+        try (var scope = parent.makeCurrent()) {
+            result = regionalClient.sendTask("Transport Complaint Agent", new MessageContent(
+                    List.of(new TextPart("A端诊断缺少cvlan和子接口信息，请补充。")), metadata, Set.of())).join();
+        } catch (CompletionException error) {
+            return SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("negotiation.transport").failureMessage(error.toString()).build();
+        }
+        if (result != null && result.getFailureCode() == null && "TASK_STATE_COMPLETED".equals(result.getTaskState())
+                && result.getText() != null && result.getText().contains("cvlan=") && result.getText().contains("subinterface=")) {
+            Map<String, Object> accepted = new LinkedHashMap<>(proposal);
+            accepted.put("negotiation.round", 1L);
+            accepted.put("negotiation.total_rounds", 1L);
+            accepted.put("negotiation.performative", "accept");
+            accepted.put("negotiation.result", "agreed");
+            observe.log("message", LogSeverity.INFO, "West received diagnosis details: " + result.getText(), accepted, parent);
+            observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "agreed"));
+            observe.metric("negotiation.count", 1, Map.of("negotiation.result", "agreed"));
+        }
+        return result == null ? SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("negotiation.empty").failureMessage("Transport returned no negotiation response").build() : result;
+    }
+
     private SendMessageResult processDiagnosis(
             String agentName,
             String step,
@@ -354,7 +408,6 @@ final class MockAgentRouter {
             ObservationSpan parent,
             Map<String, Object> attributes,
             long started) {
-    emitInformationNegotiation(parent, runId);
         if (regionalClient != null) {
             return processDiagnosisOverHttp(agentName, step, skill, runId, parent, started);
         }
@@ -374,59 +427,6 @@ final class MockAgentRouter {
                 runId,
                 started);
     }
-
-  @SuppressWarnings("unchecked")
-  private void emitInformationNegotiation(ObservationSpan parent, String runId) {
-    Map<String, Object> payload =
-        taskT.startInformationNegotiation(
-            "A端诊断缺少cvlan和子接口信息，请补充。", Map.of("site", "A", "issue", "missing-cvlan"));
-    Map<String, Object> context = NegotiationPayloadMapper.extractContextMap(payload);
-    String negotiationId = String.valueOf(context.get("negotiationId"));
-    Map<String, Object> propose =
-        Map.of(
-            "extension.name",
-            "negotiation-t",
-            "negotiation.id",
-            negotiationId,
-            "negotiation.round",
-            context.get("round"),
-            "negotiation.total_rounds",
-            2,
-            "negotiation.performative",
-            "propose",
-            "negotiation.result",
-            "in-progress");
-    try (ObservationSpan negotiation =
-        observe.trace("SendStreamingMessage", SignalKind.SERVER, propose, parent)) {
-      Map<String, Object> proposedLog = new LinkedHashMap<>(propose);
-      proposedLog.put("negotiation.max_rounds", 3);
-      observe.log(
-          "message",
-          LogSeverity.INFO,
-          "West-GD NETSpirit requested cvlan and subinterface details",
-          proposedLog,
-          negotiation);
-      Map<String, Object> accepted = new LinkedHashMap<>(proposedLog);
-      accepted.put("negotiation.round", 2);
-      accepted.put("negotiation.performative", "accept");
-      accepted.put("negotiation.result", "agreed");
-      observe.log(
-          "message",
-          LogSeverity.INFO,
-          "Transport Complaint Agent supplied cvlan=409 and accepted the diagnosis continuation",
-          accepted,
-          negotiation);
-      observe.metric(
-          "negotiation.rounds",
-          2,
-          Map.of("negotiation.id", negotiationId, "negotiation.result", "agreed"));
-      observe.metric(
-          "negotiation.count",
-          1,
-          Map.of("negotiation.result", "agreed"));
-      negotiation.ok();
-    }
-  }
 
     private SendMessageResult processRestoration(
             String agentName,
