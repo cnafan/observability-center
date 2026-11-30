@@ -99,14 +99,15 @@ final class LayeredTransportWorkflow {
                 "negotiation.id", negotiationId,
                 "negotiation.round", context.get("round"),
                 "negotiation.total_rounds", 2,
-                "negotiation.max_rounds", 3,
                 "negotiation.performative", "propose",
                 "negotiation.result", "in-progress");
         try (ObservationSpan negotiation = observe.trace(
-                "SendStreamingMessage-negotiation", SignalKind.SERVER, propose)) {
+                "SendStreamingMessage", SignalKind.SERVER, propose)) {
+            Map<String, Object> proposedLog = new LinkedHashMap<>(propose);
+            proposedLog.put("negotiation.max_rounds", 3);
             observe.log("message", LogSeverity.INFO,
-                    "West-GD NETSpirit requested cvlan and subinterface details", propose, negotiation);
-            Map<String, Object> accepted = new LinkedHashMap<>(propose);
+                    "West-GD NETSpirit requested cvlan and subinterface details", proposedLog, negotiation);
+            Map<String, Object> accepted = new LinkedHashMap<>(proposedLog);
             accepted.put("negotiation.round", 2);
             accepted.put("negotiation.performative", "accept");
             accepted.put("negotiation.result", "agreed");

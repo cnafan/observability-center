@@ -229,6 +229,25 @@ function Get-TraceVerification {
     )
     $transportInboundAttributesComplete = $transportInbound.Count -gt 0 `
         -and $transportInboundWithCompleteAttributes.Count -eq $transportInbound.Count
+    # Check extension attributes in the same trace, not only generic parent closure.
+    $negotiationSpans = @($spans | Where-Object {
+            $_.serviceName -eq 'complaint-transport' -and $_.name -eq 'SendStreamingMessage' `
+                -and $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'negotiation-t' `
+                -and -not [string]::IsNullOrWhiteSpace($_.attributes['gen_ai.agent.a2at.negotiation.id'])
+        })
+    $authorizationSpans = @($sendMessageSpans | Where-Object {
+            $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'authorization-t'
+        })
+    $authorizationStages = @('preauthorize', 'execute')
+    $missingAuthorizationStages = @($authorizationStages | Where-Object {
+            $stage = $_
+            @($authorizationSpans | Where-Object {
+                    $_.attributes['gen_ai.agent.a2at.authorization.stage'] -eq $stage `
+                        -and $_.serviceName -eq 'complaint-transport' -and $_.kind -eq 3
+                }).Count -eq 0
+        })
+    $negotiationPresent = $negotiationSpans.Count -gt 0
+    $authorizationPresent = $missingAuthorizationStages.Count -eq 0
     $valid = $spans.Count -gt 0 `
         -and $traceIds.Count -eq 1 `
         -and $workflowSpans.Count -gt 0 `
@@ -242,7 +261,9 @@ function Get-TraceVerification {
         -and $waimoSendMessageLinkedToDiagnosticStep `
         -and $transportInboundLinkedToWaimoSendMessage `
         -and $transportWorkflowLinked `
-        -and $transportInboundAttributesComplete
+        -and $transportInboundAttributesComplete `
+        -and $negotiationPresent `
+        -and $authorizationPresent
     return [pscustomobject]@{
         valid = $valid
         traceIds = $traceIds
@@ -268,6 +289,10 @@ function Get-TraceVerification {
         transportInboundLinkedToWaimoSendMessage = $transportInboundLinkedToWaimoSendMessage
         transportInboundAttributesComplete = $transportInboundAttributesComplete
         requiredTransportInboundAttributes = $requiredInboundAttributes
+        negotiationPresent = $negotiationPresent
+        negotiationSpanCount = $negotiationSpans.Count
+        authorizationPresent = $authorizationPresent
+        missingAuthorizationStages = $missingAuthorizationStages
         spans = $spans
     }
 }
