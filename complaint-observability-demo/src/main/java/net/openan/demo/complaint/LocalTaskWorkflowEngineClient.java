@@ -73,8 +73,8 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
         String skill = text(metadata, "demo.skill", "local-work");
         long started = System.nanoTime();
         Map<String, Object> attributes = Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed");
-        try (ObservationSpan substep = observe.trace("a2at.substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
-            observe.log("gen_ai.agent.a2at.substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
+        try (ObservationSpan substep = observe.trace("substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
+            observe.log("substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
                     Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed", "workflow.step.name", step), substep);
             Map<String, Object> metricAttributes = Map.of("gen_ai.agent.name", localAgentName, "substep.status", "success");
             observe.metric("substep.duration", (System.nanoTime() - started) / 1_000_000.0, metricAttributes);

@@ -16,8 +16,8 @@
 
 | 信号 | 当前产生位置 | 成功案例中的情况 |
 | --- | --- | --- |
-| `a2at.workflow` | WAIMO 与 Transport 各自执行 workflow | 两个 workflow 位于同一 Trace 中 |
-| `a2at.step.<step>` | Workflow Engine 执行的每个实际步骤 | WAIMO 6 个步骤，Transport 10 个实际步骤 |
+| `workflow` | WAIMO 与 Transport 各自执行 workflow | 两个 workflow 位于同一 Trace 中 |
+| `step.<step>` | Workflow Engine 执行的每个实际步骤 | WAIMO 6 个步骤，Transport 10 个实际步骤 |
 | `SendMessage` CLIENT / SERVER | WAIMO → Transport、Transport → OMC、OMC 内部任务调用 | 带 `task-t`、任务、步骤、`context_id` 等属性 |
 
 WAIMO 发往 Transport、Transport 发往 OMC 的 HTTP 请求都传递 `traceparent`。因此可在 Jaeger 的同一个 Trace 里展开 workflow、step 和 A2A span 的父子关系。
@@ -30,18 +30,18 @@ WAIMO 发往 Transport、Transport 发往 OMC 的 HTTP 请求都传递 `tracepar
 
 | 逻辑指标 | Prometheus 名称 | 覆盖情况 | 主要维度 |
 | --- | --- | --- | --- |
-| workflow 次数 | `gen_ai_agent_a2at_workflow_count_total` | WAIMO、Transport 的成功和失败工作流 | `workflow_type`、`workflow_status`、`service_name` |
-| workflow 耗时 | `gen_ai_agent_a2at_workflow_duration_milliseconds_{bucket,count,sum}` | 同上 | `workflow_type`、`workflow_status`、`service_name` |
+| workflow 次数 | `gen_ai_agent_a2at_workflow_count_total` | WAIMO、Transport 的成功和失败工作流 | `gen_ai_agent_a2at_workflow_type`、`gen_ai_agent_a2at_workflow_status`、`service_name` |
+| workflow 耗时 | `gen_ai_agent_a2at_workflow_duration_milliseconds_{bucket,count,sum}` | 同上 | `gen_ai_agent_a2at_workflow_type`、`gen_ai_agent_a2at_workflow_status`、`service_name` |
 | step 耗时 | `gen_ai_agent_a2at_step_duration_milliseconds_{bucket,count,sum}` | 所有实际执行的 PSOP step | `gen_ai_agent_a2at_workflow_step_status`、`gen_ai_agent_name`、`service_name` |
-| step 次数 | `gen_ai_agent_a2at_step_count_total` | 每个实际执行的 PSOP step | `workflow_step_status`、`gen_ai_agent_name`、`service_name` |
-| substep 次数 | `gen_ai_agent_a2at_substep_count_total` | Agent 实际执行的子步骤 | `substep_status`、`gen_ai_agent_name`、`service_name` |
-| Task-T 次数 | `gen_ai_agent_a2at_task_count_total` | 工作流任务与区域诊断/修复子任务 | `task_type`、`task_object`、`task_status`、`service_name` |
-| Task-T 耗时 | `gen_ai_agent_a2at_task_duration_milliseconds_{bucket,count,sum}` | 同上 | `task_type`、`task_object`、`task_status`、`service_name` |
+| step 次数 | `gen_ai_agent_a2at_step_count_total` | 每个实际执行的 PSOP step | `gen_ai_agent_a2at_workflow_step_status`、`gen_ai_agent_name`、`service_name` |
+| substep 次数 | `gen_ai_agent_a2at_substep_count_total` | Agent 实际执行的子步骤 | `gen_ai_agent_a2at_substep_status`、`gen_ai_agent_name`、`service_name` |
+| Task-T 次数 | `gen_ai_agent_a2at_task_count_total` | 工作流任务与区域诊断/修复子任务 | `gen_ai_agent_a2at_task_type`、`gen_ai_agent_a2at_task_object`、`gen_ai_agent_a2at_task_status`、`service_name` |
+| Task-T 耗时 | `gen_ai_agent_a2at_task_duration_milliseconds_{bucket,count,sum}` | 同上 | `gen_ai_agent_a2at_task_type`、`gen_ai_agent_a2at_task_object`、`gen_ai_agent_a2at_task_status`、`service_name` |
 | Agent 子步骤耗时 | `gen_ai_agent_a2at_substep_duration_milliseconds_{bucket,count,sum}` | 每一次 MockAgent 任务 | `gen_ai_agent_name`、`gen_ai_agent_a2at_substep_status`、`service_name` |
-| A2A 客户端调用耗时 | `gen_ai_client_operation_duration_seconds_{bucket,count,sum}` | 跨 JVM 的 A2A `SendMessage` 调用 | `operation_name`、`service_name` |
-| 授权预校验次数 | `gen_ai_agent_a2at_authorization_preauthorize_count_total` | 网络操作授权 | `authorization_policy_operation_type`、`authorization_result`、`service_name` |
-| 授权预校验耗时 | `gen_ai_agent_a2at_authorization_preauthorize_duration_milliseconds_{bucket,count,sum}` | 网络操作授权 | `authorization_policy_operation_type`、`authorization_result`、`service_name` |
-| 通知次数 | `gen_ai_agent_a2at_notification_count_total` | 根因、修复方案、修复结果、验证结果上报 | `notification_topic`、`notification_result`、`service_name` |
+| A2A 客户端调用耗时 | `gen_ai_client_operation_duration_seconds_{bucket,count,sum}` | 跨 JVM 的 A2A `SendMessage` 调用 | `gen_ai_agent_a2a_operation_name`、`service_name` |
+| 授权预校验次数 | `gen_ai_agent_a2at_authorization_preauthorize_count_total` | 网络操作授权 | `gen_ai_agent_a2at_authorization_policy_operation_type`、`gen_ai_agent_a2at_authorization_result`、`service_name` |
+| 授权预校验耗时 | `gen_ai_agent_a2at_authorization_preauthorize_duration_milliseconds_{bucket,count,sum}` | 网络操作授权 | `gen_ai_agent_a2at_authorization_policy_operation_type`、`gen_ai_agent_a2at_authorization_result`、`service_name` |
+| 通知次数 | `gen_ai_agent_a2at_notification_count_total` | 根因、修复方案、修复结果、验证结果上报 | `gen_ai_agent_a2at_notification_topic`、`gen_ai_agent_a2at_notification_result`、`service_name` |
 
 ### Log
 
@@ -108,7 +108,7 @@ gen_ai_agent_a2at_task_duration_milliseconds_count
 
 ### 2. 查看全部 Trace 和 Span
 
-打开 <http://127.0.0.1:16686/>，依次选择四个服务：`complaint-waimo`、`complaint-transport`、`complaint-west`、`complaint-east`，Operation 保持 All，然后点击 Find Traces。打开 WAIMO 的 `a2at.workflow` Trace 即可看到整个跨 Agent 调用树。
+打开 <http://127.0.0.1:16686/>，依次选择四个服务：`complaint-waimo`、`complaint-transport`、`complaint-west`、`complaint-east`，Operation 保持 All，然后点击 Find Traces。打开 WAIMO 的 `workflow` Trace 即可看到整个跨 Agent 调用树。
 
 从日志或验证产物取得 Trace ID 后，可获取完整 Trace JSON：
 

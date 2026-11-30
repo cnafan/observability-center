@@ -43,6 +43,15 @@ function Sync-LockedRepository {
     try {
         if (-not $newClone) {
             $changes = @(git status --porcelain --untracked-files=no)
+            if ($Path -eq (Join-Path $vendorRoot 'workflow-engine-sdk-java') -and $changes.Count -gt 0) {
+                $patch = Join-Path $demoRoot 'patches/workflow-engine-short-signals.patch'
+                & git apply --unidiff-zero --reverse --check $patch 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    & git apply --unidiff-zero --reverse $patch
+                    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+                    $changes = @(git status --porcelain --untracked-files=no)
+                }
+            }
             if ($changes.Count -gt 0) {
                 throw "Repository has local changes and cannot be pinned safely: $Path"
             }
@@ -66,6 +75,11 @@ Sync-LockedRepository $observabilityRoot $lock.'observability-sdk-java'.reposito
 
 $workflowRoot = Join-Path $vendorRoot 'workflow-engine-sdk-java'
 Sync-LockedRepository $workflowRoot $lock.'workflow-engine-sdk-java'.repository $lock.'workflow-engine-sdk-java'.commit
+$workflowPatch = Join-Path $demoRoot 'patches/workflow-engine-short-signals.patch'
+& git -C $workflowRoot apply --unidiff-zero --check $workflowPatch
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+& git -C $workflowRoot apply --unidiff-zero $workflowPatch
+if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 $a2atRoot = Join-Path $vendorRoot 'a2a-t-sdk-java'
 Sync-LockedRepository $a2atRoot $lock.'a2a-t-sdk-java'.repository $lock.'a2a-t-sdk-java'.commit

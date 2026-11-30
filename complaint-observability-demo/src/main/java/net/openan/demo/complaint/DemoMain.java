@@ -95,7 +95,7 @@ public final class DemoMain {
         WorkflowEngineClient client;
         List<String> agentUrls;
         ObservationSpan traceParent = sdk.observe().trace(
-                "a2at.workflow",
+                "workflow",
                 SignalKind.INTERNAL,
                 Map.of(
                         "workflow.id", workflow.getId(),
