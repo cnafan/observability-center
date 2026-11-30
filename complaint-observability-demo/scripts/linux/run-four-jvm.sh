@@ -26,7 +26,7 @@ script_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 demo_root=$(cd "$script_dir/../.." && pwd)
 artifact_root="$demo_root/artifacts"
 log_root="$demo_root/target/four-jvm-logs"
-[[ "$case_name" == success || "$case_name" == authorization-denied ]] || { echo 'case must be success or authorization-denied' >&2; exit 2; }
+[[ "$case_name" == success || "$case_name" == authorization-denied || "$case_name" == diagnosis-failed ]] || { echo 'case must be success, authorization-denied or diagnosis-failed' >&2; exit 2; }
 for command in java mvn curl python3; do command -v "$command" >/dev/null || { echo "Required command not found: $command" >&2; exit 1; }; done
 mkdir -p "$artifact_root" "$log_root"
 cd "$demo_root"
@@ -47,7 +47,7 @@ for entry in "${roles[@]}"; do
     -Ddemo.role="$role" -Ddemo.case="$case_name" -Ddemo.run.id="$run_id" -Ddemo.port="$port" \
     -Ddemo.public.url="$url" -Ddemo.service.name="$service" -Ddemo.otel.enabled="$telemetry" \
     -Ddemo.west.url=http://127.0.0.1:9101 -Ddemo.east.url=http://127.0.0.1:9102 \
-    -Ddemo.transport.url=http://127.0.0.1:9103 net.openan.demo.complaint.RoleMain >"$log" 2>&1 &
+    -Ddemo.transport.url=http://127.0.0.1:9103 -Ddemo.waimo.url=http://127.0.0.1:9104 net.openan.demo.complaint.RoleMain >"$log" 2>&1 &
   pids+=("$!")
   ready=false; for _ in {1..180}; do curl -fsS --max-time 2 "$url/.well-known/agent-card.json" | grep -q '"name"' && { ready=true; break; }; sleep .25; done
   $ready || { echo "AgentCard did not become ready: $url" >&2; exit 1; }
@@ -84,8 +84,11 @@ records = [record for role in roles.values() for record in role.get('agentRecord
 transport = roles.get('transport', {}).get('agentRecords', [])
 west = roles.get('west', {}).get('agentRecords', [])
 east = roles.get('east', {}).get('agentRecords', [])
+waimo = roles.get('waimo', {}).get('agentRecords', [])
 history = report.get('history', [])
 steps = [item.get('step') for item in history]
+if len(transport) != 1 or transport[0].get('skill') != 'Information Negotiation' or transport[0].get('status') != 'completed':
+    failures.append('Transport did not receive exactly one information negotiation request')
 
 if case == 'success':
     if not report.get('success') or len(steps) != 6 or '投诉报结' not in steps:
@@ -94,8 +97,9 @@ if case == 'success':
         if sum(item.get('step') == step and item.get('agent') == 'WAIMO Complaint Agent'
                and item.get('status') == 'success' for item in history) != 1:
             failures.append(f'WAIMO local PSOP substep did not complete: {step}')
-    if transport:
-        failures.append('Transport-owned PSOP subtasks were sent through A2A instead of running locally')
+    for skill in ('Root Cause Summarization', 'Restoration Plan Notification', 'Restoration Notification', 'Restoration Result Reply'):
+        if sum(item.get('skill') == skill and item.get('status') == 'completed' for item in waimo) != 1:
+            failures.append(f'WAIMO notification missing: {skill}')
 
     west_diagnosis = [item for item in west if item.get('step') == '双侧根因定位'
                       and item.get('status') == 'completed']
@@ -114,7 +118,7 @@ if case == 'success':
         if max(int(item['startedNanos']) for item in diagnosis) >= min(
                 int(item['finishedNanos']) for item in diagnosis):
             failures.append('regional diagnosis did not overlap')
-else:
+elif case == 'authorization-denied':
     if report.get('success') or len(steps) != 5 or '投诉诊断处置' not in steps \
             or '投诉报结' in steps or '人工修复' in steps:
         failures.append('authorization-denied workflow state invalid')
@@ -123,8 +127,15 @@ else:
               and item.get('errorCode') == 'authorization.denied']
     if len(denied) != 1:
         failures.append('Selected OMC authorization denial record is missing')
-    if transport:
-        failures.append('Transport-owned PSOP subtasks were sent through A2A after authorization denial')
+    if sum(item.get('skill') == 'Root Cause Summarization' and item.get('status') == 'completed' for item in waimo) != 1:
+        failures.append('WAIMO root cause notification missing')
+else:
+    if report.get('success') or len(steps) != 5 or '投诉报结' in steps:
+        failures.append('diagnosis-failed workflow state invalid')
+    if sum(item.get('step') == '双侧根因定位' and item.get('status') == 'failed' and item.get('errorCode') == 'diagnosis.unavailable' for item in west) != 1:
+        failures.append('West diagnosis failure record missing')
+    if any(item.get('step') in ('授权校验', '抢通执行') for item in west):
+        failures.append('Authorization or repair ran after diagnosis failed')
 
 print(json.dumps({
     'runId': run,

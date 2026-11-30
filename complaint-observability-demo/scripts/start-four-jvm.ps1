@@ -19,7 +19,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('success', 'authorization-denied')]
+    [ValidateSet('success', 'authorization-denied', 'diagnosis-failed')]
     [string]$Case = 'success',
     [string]$RunId = "four-jvm-$([DateTimeOffset]::Now.ToUnixTimeMilliseconds())",
     [switch]$EnableTelemetry,
@@ -85,6 +85,7 @@ try {
             "-Ddemo.west.url=$($roles[0].url)",
             "-Ddemo.east.url=$($roles[1].url)",
             "-Ddemo.transport.url=$($roles[2].url)",
+            "-Ddemo.waimo.url=$($roles[3].url)",
             'net.openan.demo.complaint.RoleMain'
         )
         $stdout = Join-Path $logRoot "$RunId.$($role.role).out.log"
