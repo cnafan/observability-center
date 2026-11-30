@@ -31,7 +31,7 @@
 
 ### 离线运行
 
-首次运行前需要把 Workflow Engine 当前源码安装到本地 Maven 仓库。该版本提供 Demo 使用的 `ExecutePsop.Builder.observability(...)`；版本和提交记录见 `sdk-lock.json`。
+首次运行前需要将锁定的 Observability SDK 和 Workflow Engine 安装到本地 Maven 仓库。Workflow Engine 尚未适配 SDK 的短信号名称，初始化脚本会对锁定版本应用 `patches/workflow-engine-short-signals.patch`；Linux 手动构建时也需先在引擎仓库应用该补丁。`bootstrap.ps1` 按 `sdk-lock.json` 下载并依次构建两者；Workflow Engine 暂时锁定到 [PR #109](https://github.com/project-openan/workflow-engine-sdk-java/pull/109) 的 fork 提交。
 
 ```powershell
 Set-Location <observability-center-clone>\complaint-observability-demo
@@ -180,7 +180,7 @@ flowchart LR
 
 1. **引擎观测。** 复用引擎已有的 [WorkflowObservability](https://github.com/project-openan/workflow-engine-sdk-java/blob/main/workflow-engine/src/main/java/dev/openan/workflow/engine/observability/WorkflowObservability.java)。给引擎提供宿主进程的 `Observability` 实例。当前报告已验证外层 workflow、七个 step、任务状态和失败路由事件；同一事件由引擎统一生成。
 2. **A2A-T 与 A2A。** 两种模式都通过 A2A-T client/server facade 完成提示词生成、槽位提取和语义校验；MockAgentRouter 为每次任务创建 Task-T client/server span、log 和 metric。`http` 模式额外通过官方 A2A Java `RestTransport`、`RestHandler`、AgentCard 和 Task 状态完成真实 HTTP 交互；传输层使用受限 Windows 主机可运行的 `HttpURLConnection` 实现，业务协议仍由 SDK 解析和生成。
-3. **跨线程和跨进程上下文。** `DemoMain`/WAIMO 入口先创建一个 `a2at.workflow` parent span，再启动 `ExecutePsop`。Workflow Engine 的异步 dispatch 线程拿不到 Java 当前上下文时，内存 client 和 `SocketA2AJavaClientRuntime` 使用这个 parent；嵌套任务则按 `task_id` 保存调用方 span，在 SDK worker 线程中恢复。若线程上已有有效 span，则继续使用当前 span。HTTP 出站 `HttpURLConnection` 注入 W3C `traceparent`，服务端 AgentExecutor 入口用 Observability SDK 提取，所以 engine workflow/step 与 A2A client/server/nested span 会处于同一条 trace。角色报告分别保存业务记录，根报告保存四张 AgentCard URL。`verify-storage.ps1` 还会读取 Jaeger 完整 trace，检查 span 的 `parentSpanId` 都能在同一 trace 中找到，并确认 root workflow 到 A2A client 的连接。 [Java 传播示例](https://github.com/project-openan/observability-sdk-java/blob/main/examples/src/main/java/net/openan/observability/example/TaskTHttpExample.java)
+3. **跨线程和跨进程上下文。** `DemoMain`/WAIMO 入口先创建一个 `workflow` parent span，再启动 `ExecutePsop`。Workflow Engine 的异步 dispatch 线程拿不到 Java 当前上下文时，内存 client 和 `SocketA2AJavaClientRuntime` 使用这个 parent；嵌套任务则按 `task_id` 保存调用方 span，在 SDK worker 线程中恢复。若线程上已有有效 span，则继续使用当前 span。HTTP 出站 `HttpURLConnection` 注入 W3C `traceparent`，服务端 AgentExecutor 入口用 Observability SDK 提取，所以 engine workflow/step 与 A2A client/server/nested span 会处于同一条 trace。角色报告分别保存业务记录，根报告保存四张 AgentCard URL。`verify-storage.ps1` 还会读取 Jaeger 完整 trace，检查 span 的 `parentSpanId` 都能在同一 trace 中找到，并确认 root workflow 到 A2A client 的连接。 [Java 传播示例](https://github.com/project-openan/observability-sdk-java/blob/main/examples/src/main/java/net/openan/observability/example/TaskTHttpExample.java)
 4. **Agent 观测。** 在业务处理入口测耗时，终态按实际返回记录成功或异常。对照锁定版本的 `workflow.yaml`、`a2at.yaml`、`agent.yaml` 确认信号名、字段与单位，记录源码名到存储查询名的映射。Trace 和 Log 关联 `run_id` 或 `trace_id`；Metric 用稳定的服务、场景、步骤和状态维度，通过执行前后的增量验收。信号只带场景字段、状态和关联标识。
 5. **导出和查询。** 每 JVM 一个 SDK 实例，统一 OTLP/gRPC；用 [SDK 本地存储栈](https://github.com/project-openan/observability-sdk-java/tree/main/deploy/local-storage) 的路由作为基线。Jaeger 查 Trace，Data Prepper → OpenSearch 查 Log，Prometheus/Thanos 查 Metric。启动先等依赖就绪，运行后按 deadline 轮询存储，结束时限时 flush/close 且保留错误。存储使用 Compose 数据卷，验收时保留查询原始 JSON。
 
