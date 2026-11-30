@@ -156,10 +156,19 @@ final class MockAgentRouter {
                   + ")";
       server.attributes(Map.of("error.type", "taskt.invalid"));
                     server.error();
+      try (var scope = server.makeCurrent()) {
+        observe.logRecord("demo.task", LogSeverity.ERROR, "Simulated task rejected: " + detail,
+            Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
+                "status", "failed", "error_code", "taskt.invalid", "simulation", "true"), null, null, null);
+      }
                     return failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
                 }
                 SendMessageResult result;
                 try (var scope = server.makeCurrent()) {
+                    observe.logRecord("demo.task", LogSeverity.INFO, "Simulated task started: " + skill,
+                            Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
+                                    "status", "started", "simulation", "true"), null, null, null);
+                    sleep(10L + Math.floorMod(java.util.Objects.hash(runId, agentName, skill), 41));
                     result = process(agentName, step, skill, prompt, runId, server, attributes, started, content);
                 }
                 if (result.getFailureCode() == null) {
@@ -383,21 +392,21 @@ final class MockAgentRouter {
             context.get("round"),
             "negotiation.total_rounds",
             2,
-            "negotiation.max_rounds",
-            3,
             "negotiation.performative",
             "propose",
             "negotiation.result",
             "in-progress");
     try (ObservationSpan negotiation =
-        observe.trace("SendStreamingMessage-negotiation", SignalKind.SERVER, propose, parent)) {
+        observe.trace("SendStreamingMessage", SignalKind.SERVER, propose, parent)) {
+      Map<String, Object> proposedLog = new LinkedHashMap<>(propose);
+      proposedLog.put("negotiation.max_rounds", 3);
       observe.log(
           "message",
           LogSeverity.INFO,
           "West-GD NETSpirit requested cvlan and subinterface details",
-          propose,
+          proposedLog,
           negotiation);
-      Map<String, Object> accepted = new LinkedHashMap<>(propose);
+      Map<String, Object> accepted = new LinkedHashMap<>(proposedLog);
       accepted.put("negotiation.round", 2);
       accepted.put("negotiation.performative", "accept");
       accepted.put("negotiation.result", "agreed");

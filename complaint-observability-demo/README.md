@@ -71,12 +71,16 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 当前已用 `wsl-storage-success-20261126` 和 `wsl-storage-denied-20261126` 完成两条路径的存储验收；两次均查到 Metric、Trace、Log，原始查询保存在对应的 `.storage.json` 文件中。
 
+协商过程使用固定测试数据在 Transport 侧模拟；`SendStreamingMessage` Span 带有 `negotiation-t` 属性，用于展示模拟协商信号，不代表 West 与 Transport 已完成真实流式通信。授权校验和授权请求通过 `SendMessage` 发往选定的 OMC，展开 Span 属性可查看 `authorization-t` 和授权阶段。存储验收还会检查协商 Span 与两个授权阶段。
+
 四个独立 JVM 的演示入口：
 
 ```powershell
 .\scripts\run-four-jvm.ps1 -Case success -RunId complaint-four-success-001
 .\scripts\run-four-jvm.ps1 -Case authorization-denied -RunId complaint-four-denied-001
 ```
+
+两个场景分别模拟处理成功和动网操作授权拒绝；它们是预设故事线，不能代表真实网络故障或真实授权结果。为便于观察不同任务的耗时，本地子步骤和接收端任务使用根据 run ID、Agent 和 skill 计算的 10–50 ms 模拟处理延时；这些时间不是网络时延，也不能用于性能评估。同一 run ID 和任务的模拟延时可复现。任务开始和结果日志会注明模拟执行；需要采集信号时增加 `-EnableTelemetry`。
 
 Linux 使用原生 Bash 入口，不依赖 PowerShell 或 WSL。安装 JDK 17、Maven、Python 3、`curl` 和 Docker Compose 后，执行：
 
