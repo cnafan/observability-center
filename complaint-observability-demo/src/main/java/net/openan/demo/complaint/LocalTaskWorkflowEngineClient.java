@@ -71,9 +71,16 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
         Map<String, Object> metadata = content.metadata();
         String step = text(metadata, "demo.step", "unknown-step");
         String skill = text(metadata, "demo.skill", "local-work");
+        String runId = text(metadata, "demo.run_id", "unknown");
         long started = System.nanoTime();
         Map<String, Object> attributes = Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed");
         try (ObservationSpan substep = observe.trace("substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
+            try (var scope = substep.makeCurrent()) {
+                observe.logRecord("demo.task", LogSeverity.INFO, "Simulated local substep started: " + skill,
+                        Map.of("run_id", runId, "agent", localAgentName, "step", step, "skill", skill,
+                                "status", "started", "simulation", "true"), null, null, null);
+            }
+            simulatedDelay(runId, skill);
             observe.log("substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
                     Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed", "workflow.step.name", step), substep);
             Map<String, Object> metricAttributes = Map.of("gen_ai.agent.name", localAgentName, "substep.status", "success");
@@ -85,6 +92,16 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
             }
             substep.ok();
             return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_COMPLETED").text("Local substep completed: " + skill).build());
+        }
+    }
+    private static void simulatedDelay(String runId, String skill) {
+        // Repeatable per run and skill; this represents mock processing, not measured network latency.
+        long millis = 10L + Math.floorMod(java.util.Objects.hash(runId, skill), 41);
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException error) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Simulated local work interrupted", error);
         }
     }
     private static String text(Map<String, Object> metadata, String key, String fallback) {

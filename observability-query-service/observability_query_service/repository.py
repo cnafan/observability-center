@@ -19,6 +19,7 @@
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -121,14 +122,22 @@ class WorkflowRepository:
     def logs(self, task, query):
         clauses = [{"term": {"attributes.run_id.keyword": task["runId"]}},
                    {"term": {"attributes.run_id": task["runId"]}}]
+        if task.get("traceId"):
+            clauses.extend([{"term": {"traceId": task["traceId"]}},
+                            {"term": {"traceId.keyword": task["traceId"]}}])
         filters = []
         if query.get("severity"):
-            filters.append({"term": {"severityText.keyword": query["severity"]}})
+            severity = str(query["severity"]).upper()
+            levels = {"TRACE": 1, "DEBUG": 5, "INFO": 9, "WARN": 13, "ERROR": 17, "FATAL": 21}
+            matching = [{"term": {"severityText.keyword": severity}}]
+            if severity in levels:
+                matching.append({"range": {"severityNumber": {"gte": levels[severity], "lte": levels[severity] + 3}}})
+            filters.append({"bool": {"should": matching, "minimum_should_match": 1}})
         if query.get("spanId"):
             filters.append({"term": {"spanId": query["spanId"]}})
         if query.get("keyword"):
             filters.append({"match": {"body": query["keyword"]}})
-        limit = min(max(int(query.get("limit", 50)), 1), 200)
+        limit = min(max(int(query.get("limit", 200)), 1), 200)
         body = {"size": limit, "sort": [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}],
                 "query": {"bool": {"minimum_should_match": 1, "should": clauses,
                                     "filter": filters}}}
@@ -138,7 +147,7 @@ class WorkflowRepository:
         if isinstance(total, dict):
             total = total.get("value", 0)
         return {"items": [self._log_record(hit.get("_source", {})) for hit in hits.get("hits", [])],
-                "nextCursor": None, "total": total, "partial": False,
+                "nextCursor": None, "total": total, "partial": total > limit or not task.get("traceId"),
                 "sourceStatus": {"log": {"status": "ready" if total else "empty"}}}
 
     def metrics(self, task, query):
@@ -287,11 +296,25 @@ class WorkflowRepository:
     @staticmethod
     def _log_record(source):
         attributes = source.get("attributes") if isinstance(source.get("attributes"), dict) else {}
-        return {"timeUnixNano": source.get("timeUnixNano", "0"), "observedTimestampUnixNano": source.get("observedTimestampUnixNano", "0"),
-                "severityText": source.get("severityText", ""), "severityNumber": source.get("severityNumber", 0),
+        number = source.get("severityNumber", 0)
+        severity = source.get("severityText") or next((name for minimum, name in ((21, "FATAL"), (17, "ERROR"), (13, "WARN"), (9, "INFO"), (5, "DEBUG"), (1, "TRACE")) if number >= minimum), "")
+        return {"timeUnixNano": source.get("timeUnixNano") or WorkflowRepository._timestamp_nanos(source.get("time")),
+                "observedTimestampUnixNano": source.get("observedTimestampUnixNano") or WorkflowRepository._timestamp_nanos(source.get("observedTimestamp")),
+                "severityText": severity, "severityNumber": number,
                 "body": {"stringValue": source.get("body", "")},
                 "attributes": [{"key": key, "value": {"stringValue": str(value)}} for key, value in attributes.items()],
                 "traceId": source.get("traceId", ""), "spanId": source.get("spanId", "")}
+
+    @staticmethod
+    def _timestamp_nanos(value):
+        if not value:
+            return "0"
+        match = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)", str(value))
+        if not match:
+            return "0"
+        base = datetime.fromisoformat(match.group(1) + match.group(3).replace("Z", "+00:00"))
+        seconds = int((base - datetime(1970, 1, 1, tzinfo=timezone.utc)).total_seconds())
+        return str(seconds * 1_000_000_000 + int((match.group(2) or "").ljust(9, "0")))
 
     @staticmethod
     def _last_value(signals, name):

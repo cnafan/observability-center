@@ -80,6 +80,8 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 .\scripts\run-four-jvm.ps1 -Case authorization-denied -RunId complaint-four-denied-001
 ```
 
+两个场景分别模拟处理成功和动网操作授权拒绝；它们是预设故事线，不能代表真实网络故障或真实授权结果。为便于观察不同任务的耗时，本地子步骤和接收端任务使用根据 run ID、Agent 和 skill 计算的 10–50 ms 模拟处理延时；这些时间不是网络时延，也不能用于性能评估。同一 run ID 和任务的模拟延时可复现。任务开始和结果日志会注明模拟执行；需要采集信号时增加 `-EnableTelemetry`。
+
 Linux 使用原生 Bash 入口，不依赖 PowerShell 或 WSL。安装 JDK 17、Maven、Python 3、`curl` 和 Docker Compose 后，执行：
 
 ```bash

@@ -59,6 +59,8 @@ Trace ID 优先来自对应的 `.storage.json` 报告，否则通过 OpenSearch 
 
 指标使用报告中的服务名和运行时间窗口查询 Prometheus。指标通常是服务级累计序列，可能包含同一服务的其他运行，不能视为单次运行的精确值；响应的 `collection.scope` 标为 `service`，指标响应标记为 `partial`。日志和 Trace 也依赖 Demo 已上报对应的关联字段。
 
+日志查询匹配运行 ID，并在能够可靠确定 Trace ID 时同时匹配同一 Trace 的日志；一条日志即使同时满足两个条件也只返回一次。存储端未提供事件时间时 `timeUnixNano` 为 `0`，可使用 `observedTimestampUnixNano`；级别文本缺失时根据 OTLP 数字级别补充。默认最多返回 200 条，结果超过限制时 `partial` 为 `true`；当前尚不支持翻页。
+
 列表、详情和 `/healthz` 会检查各数据源连通性。日志、Trace、指标接口在对应数据源不可用时返回 `partial` 和 `sourceStatus`。HTTPS 使用系统证书验证；使用私有 CA 时需要将 CA 加入运行环境的信任库。
 
 ## 代码结构
