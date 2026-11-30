@@ -1,17 +1,24 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AGENT_LABELS } from '../lib/constants';
 import { pad2 } from '../lib/format';
 
-export function LogRow({ log, onSelect, selected }) {
+export function LogRow({ log, onSelect, selected, highlight }) {
     const attrs = log.attributes || {};
     const hasAttrs = Object.keys(attrs).length > 0;
+    const rowRef = useRef(null);
+    useEffect(() => {
+        if (highlight && rowRef.current) {
+            rowRef.current.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        }
+    }, [highlight]);
     const rowClick = (e) => {
         e.stopPropagation();
         onSelect?.(log);
     };
     return (
         <div
-            className={`obs-logline ${selected ? 'obs-logline-sel' : ''}`}
+            ref={rowRef}
+            className={`obs-logline ${selected ? 'obs-logline-sel' : ''} ${highlight ? 'obs-logline-focus' : ''}`}
             onClick={rowClick}
             role="button"
             tabIndex={0}
@@ -40,12 +47,18 @@ export function LogRow({ log, onSelect, selected }) {
  * 「属性」按钮把 Span/日志送入右侧属性查看器（onSelectSpan / onSelectLog）。
  */
 
-export function LogList({ logs, category, onSelect, sel }) {
+export function LogList({ logs, category, onSelect, sel, highlightIndex }) {
     const rows = (logs || []).filter((l) => (l.category || 'message') === category);
     return (
         <div className="obs-logs">
             {rows.length ? rows.map((log, i) => (
-                <LogRow key={i} log={log} onSelect={onSelect} selected={sel?.kind === 'log' && sel.logRef === log} />
+                <LogRow
+                    key={i}
+                    log={log}
+                    onSelect={onSelect}
+                    selected={sel?.kind === 'log' && sel.logRef === log}
+                    highlight={highlightIndex != null && (log._index ?? i) === highlightIndex}
+                />
             )) : <span className="obs-sig-none">本任务无该类日志</span>}
         </div>
     );

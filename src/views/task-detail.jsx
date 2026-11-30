@@ -24,9 +24,16 @@ export function DimensionBlock({ label, note, children }) {
 
 export function TaskDetailView({ task, dataset, onBack, loading = false, error = null, charts = null }) {
     const [signal, setSignal] = useState('metric'); // 顶层：metric | trace | log
+    const [logFocus, setLogFocus] = useState(null); // 从 Trace 跳转 Log 时携带的定位信息
     const [topoOpen, setTopoOpen] = useState(false); // 默认折叠为左侧窄条
     const collection = dataset?.collection;
     const ready = task && !task._summary;
+    // Span 详情 → Log 页：切到 log 页签并定位到对应日志（log._index）
+    const jumpToLog = (log) => {
+        if (!log) return;
+        setLogFocus({ logIndex: log._index ?? null });
+        setSignal('log');
+    };
     return (
         <div className="obs-body">
             <div className="obs-detail-head">
@@ -34,7 +41,7 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                 <div className="obs-detail-title">
                     <span className="obs-task-name">{task.title}</span>
                     <span className="obs-task-meta">
-                        {task.runId} · {task.taskId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
+                        {task.taskId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
                     </span>
                 </div>
                 <StatusPill status={task.status} />
@@ -111,10 +118,10 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                     {signal === 'metric' && <MetricPromTab task={task} dataset={dataset} charts={charts} />}
                     {signal === 'trace' && (
                         <DimensionBlock label="协作任务 Trace" note="同一 Trace 贯穿消息 / 工作流 / Agent 三个维度">
-                            <TraceContent task={task} />
+                            <TraceContent task={task} onJumpToLog={jumpToLog} />
                         </DimensionBlock>
                     )}
-                    {signal === 'log' && <LogTab task={task} />}
+                    {signal === 'log' && <LogTab task={task} focus={logFocus} />}
                     {signal === 'dict' && <DictContent />}
                 </div>
             </div>

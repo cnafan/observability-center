@@ -3,10 +3,11 @@ import { IdChip, KindBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtMs, fmtTime } from '../lib/format';
 
-export function AttrInspector({ sel }) {
+export function AttrInspector({ sel, onJumpToLog = null }) {
     const attrs = sel?.attrs || {};
     const keys = Object.keys(attrs).sort();
     const spanRef = sel?.kind === 'span' ? sel.spanRef : null;
+    const spanLogs = sel?.kind === 'span' ? (sel.spanLogs || []) : [];
     const kindName = spanRef ? (SPAN_KIND_NAMES[spanRef.kind] || spanRef.kind || 'Internal') : null;
     const startAbs = spanRef && sel.traceStartISO
         ? new Date(Date.parse(sel.traceStartISO) + (spanRef.startOffsetMs || 0))
@@ -48,6 +49,39 @@ export function AttrInspector({ sel }) {
                         <span className="obs-spanmeta-k">状态</span>
                         <span className="obs-spanmeta-v"><StatusPill status={spanRef.status} /></span>
                     </div>
+                </div>
+            )}
+            {spanRef && spanLogs.length > 0 && (
+                <div className="obs-spanlogs">
+                    <div className="obs-prom-panel-title">
+                        <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
+                        <span className="obs-prom-panel-sub">
+                            {onJumpToLog ? '点击「前往 Log 页」跳转到日志页并定位该条日志' : 'log.spanID ↔ span.spanID 关联'}
+                        </span>
+                    </div>
+                    <table className="obs-ops-table">
+                        <thead><tr><th>日志 ID</th><th>内容</th><th /></tr></thead>
+                        <tbody>
+                            {spanLogs.map((l) => (
+                                <tr key={l._index ?? l.body}>
+                                    <td className="obs-prom-mono">log-{l._index ?? '?'}</td>
+                                    <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
+                                    <td>
+                                        {onJumpToLog && (
+                                            <button
+                                                type="button"
+                                                className="obs-btn obs-tree-logbtn"
+                                                onClick={() => onJumpToLog(l)}
+                                                title="跳转到 Log 页并定位该条日志"
+                                            >
+                                                前往 Log 页
+                                            </button>
+                                        )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
                 </div>
             )}
             {sel && keys.length > 0 && (

@@ -110,7 +110,7 @@ class WorkflowQueryService:
 
     @staticmethod
     def summary(task):
-        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId")}
+        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")}
 
     @staticmethod
     def psop(task):

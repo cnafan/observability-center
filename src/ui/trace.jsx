@@ -5,14 +5,21 @@ import { IdChip } from '../ui/common';
 import { AttrInspector } from '../ui/inspector';
 import { SpanTree } from '../ui/span-tree';
 
-export function TraceContent({ task }) {
+export function TraceContent({ task, onJumpToLog = null }) {
     const [sel, setSel] = useState(null);
+    const logsBySpan = new Map();
+    for (const l of task.logs || []) {
+        if (!l.spanID) continue;
+        if (!logsBySpan.has(l.spanID)) logsBySpan.set(l.spanID, []);
+        logsBySpan.get(l.spanID).push(l);
+    }
     const selSpan = (s) => setSel({
         kind: 'span',
         title: `Span 属性 · ${s.operationName}（${AGENT_LABELS[s.service] || s.service}）`,
         id: s.spanID,
         attrs: s.tags || {},
         spanRef: s,
+        spanLogs: logsBySpan.get(s.spanID) || [],
         totalMs: Math.max(task.durationMs, 1),
         traceStartISO: task.startedAt,
     });
@@ -35,7 +42,7 @@ export function TraceContent({ task }) {
                 </div>
                 <SpanTree task={task} onSelectSpan={selSpan} onSelectLog={selLog} sel={sel} />
             </div>
-            <AttrInspector sel={sel} />
+            <AttrInspector sel={sel} onJumpToLog={onJumpToLog} />
         </div>
     );
 }

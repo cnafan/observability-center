@@ -1884,3 +1884,61 @@ html.dark .tobs-card-foot {
 .obs-metric-bar-track { flex: 1 1 auto; height: 12px; border-radius: 4px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
 .obs-metric-bar-fill { display: block; height: 100%; border-radius: 4px; background: #2563eb; }
 .obs-metric-bar-val { flex: 0 0 auto; font-size: 12px; opacity: .75; white-space: nowrap; }
+/* ---- 指标卡片视图（metric cards） ---- */
+.obs-mcards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(420px, 1fr));
+    gap: 12px;
+    margin-top: 14px;
+    margin-bottom: 14px;
+}
+.obs-mcard {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    min-width: 0;
+    padding: 12px 14px;
+    border-radius: 12px;
+    border: 1px solid rgba(127, 127, 127, 0.25);
+    background: rgba(127, 127, 127, 0.05);
+}
+.obs-mcard-missing { opacity: 0.6; }
+.obs-mcard-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+}
+.obs-mcard-name {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+.obs-mcard-type { font-size: 11px; white-space: nowrap; color: rgba(127, 127, 127, 0.9); }
+.obs-mcard-desc {
+    font-size: 11px;
+    line-height: 1.55;
+    color: rgba(127, 127, 127, 0.95);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.obs-mcard-value { display: flex; flex-direction: column; gap: 2px; margin: 2px 0; }
+.obs-mcard-value .obs-chip-value { font-size: 16px; }
+.obs-mcard-body { display: flex; flex-direction: column; gap: 6px; }
+html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
+
+/* ---- Trace 树折叠 + Span 关联日志跳转（P3） ---- */
+.obs-tree-treetoggle {
+    padding: 1px 6px;
+    font-size: 11px;
+    line-height: 1.4;
+    color: rgba(127, 127, 127, 0.95);
+    border-color: rgba(127, 127, 127, 0.35);
+}
+.obs-logline-focus { background: rgba(37, 99, 235, 0.14); outline: 1px solid rgba(37, 99, 235, 0.45); border-radius: 6px; }
+.obs-spanlogs { margin-top: 10px; }
+.obs-spanlogs-body { font-size: 12px; overflow-wrap: anywhere; }
+html.dark .obs-logline-focus { background: rgba(37, 99, 235, 0.22); }

@@ -135,7 +135,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                     onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t); }}>
                                     <div className="obs-task-title">
                                         <span className="obs-task-name">{t.title}</span>
-                                        <span className="obs-task-run">{t.runId}</span>
+                                        <span className="obs-task-run" title={`runId: ${t.runId}`}>{t.taskId || t.runId}</span>
                                     </div>
                                     <span className="obs-type-tag">{TASK_TYPE_LABELS[t.taskType] || t.taskType}</span>
                                     <span className="obs-task-agents">{(t.agents || []).map((a) => AGENT_LABELS[a] || a).join(' · ')}</span>

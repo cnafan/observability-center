@@ -1,12 +1,25 @@
-import React from 'react';
-import { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { DIM_NOTES, DIM_TABS, LOG_TITLES } from '../lib/constants';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
 import { DimensionBlock } from '../views/task-detail';
 
-export function LogTab({ task }) {
+export function LogTab({ task, focus = null }) {
     const [sel, setSel] = useState(null);
+    // 从 Trace 的 span 详情跳转过来时：定位并选中目标日志（focus.logIndex = task.logs 的 _index）
+    useEffect(() => {
+        if (focus?.logIndex == null) return;
+        const target = (task.logs || []).find((l) => l._index === focus.logIndex);
+        if (target) {
+            setSel({
+                kind: 'log',
+                title: `日志属性 · ${target.name}`,
+                id: target.spanID || target.name,
+                attrs: target.attributes || {},
+                logRef: target,
+            });
+        }
+    }, [focus?.logIndex, task.logs]);
     const selLog = (l) => setSel({
         kind: 'log',
         title: `日志属性 · ${l.name}`,
@@ -26,7 +39,13 @@ export function LogTab({ task }) {
                                     <span className="obs-prom-panel-sub">索引 a2at-logs-v2 · Data Prepper → OpenSearch</span>
                                 </div>
                             </div>
-                            <LogList logs={task.logs} category={t.key} onSelect={selLog} sel={sel} />
+                            <LogList
+                                logs={task.logs}
+                                category={t.key}
+                                onSelect={selLog}
+                                sel={sel}
+                                highlightIndex={focus?.logIndex}
+                            />
                         </div>
                     </DimensionBlock>
                 ))}
