@@ -20,11 +20,28 @@
 package net.openan.demo.complaint;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class TaskTCodecTest {
+    @Test
+    void simulatedUsageTracksEachModelCallAndInputSize() {
+        List<List<Long>> usage = new ArrayList<>();
+        StaticLlmClient client = new StaticLlmClient((input, output) -> usage.add(List.of(input, output)));
+        Map<String, Object> schema = Map.of("properties", Map.of("passed", Map.of()));
+        client.structured(List.of(Map.of("content", "投诉")), schema, null, null);
+        client.structured(List.of(Map.of("content", "投诉诊断需要更多上下文")), schema, null, null);
+        assertEquals(2, usage.size());
+        assertTrue(usage.get(1).get(0) > usage.get(0).get(0));
+        assertTrue(usage.get(0).get(1) > 0);
+        assertEquals(usage.get(0).get(1), usage.get(1).get(1));
+    }
+
     @Test
     void deterministicLlmPassesClientGenerationAndServerValidation() {
         TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));

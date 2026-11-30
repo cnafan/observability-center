@@ -78,8 +78,8 @@ public final class RoleMain {
                 .build();
         try (ObservabilitySdk sdk = ObservabilitySdk.start(sdkConfig)) {
             Path env = Path.of(System.getProperty("demo.a2at.env", "src/main/resources/a2at/demo.env"));
-            TaskTCodec taskT = new TaskTCodec(env);
             Observability observe = sdk.observe();
+            TaskTCodec taskT = new TaskTCodec(env, observe, spec.agentName());
             observe.log("agent.lcm", LogSeverity.INFO, "Agent process starting",
                     Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "starting"), (net.openan.observability.ObservationSpan) null);
             TraceParentRegistry traceParents = new TraceParentRegistry(null);
@@ -206,7 +206,7 @@ public final class RoleMain {
             String serviceName) throws IOException {
         Workflow workflow = loadWorkflow();
         Path env = Path.of(System.getProperty("demo.a2at.env", "src/main/resources/a2at/demo.env"));
-        TaskTCodec taskT = new TaskTCodec(env);
+        TaskTCodec taskT = new TaskTCodec(env, observe, RoleSpec.WAIMO.agentName());
         List<Map<String, Object>> events = new ArrayList<>();
         EventCallback callback = new EventCallback() {
             @Override
