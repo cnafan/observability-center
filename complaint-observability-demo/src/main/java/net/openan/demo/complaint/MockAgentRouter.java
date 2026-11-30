@@ -383,21 +383,21 @@ final class MockAgentRouter {
             context.get("round"),
             "negotiation.total_rounds",
             2,
-            "negotiation.max_rounds",
-            3,
             "negotiation.performative",
             "propose",
             "negotiation.result",
             "in-progress");
     try (ObservationSpan negotiation =
-        observe.trace("SendStreamingMessage-negotiation", SignalKind.SERVER, propose, parent)) {
+        observe.trace("SendStreamingMessage", SignalKind.SERVER, propose, parent)) {
+      Map<String, Object> proposedLog = new LinkedHashMap<>(propose);
+      proposedLog.put("negotiation.max_rounds", 3);
       observe.log(
           "message",
           LogSeverity.INFO,
           "West-GD NETSpirit requested cvlan and subinterface details",
-          propose,
+          proposedLog,
           negotiation);
-      Map<String, Object> accepted = new LinkedHashMap<>(propose);
+      Map<String, Object> accepted = new LinkedHashMap<>(proposedLog);
       accepted.put("negotiation.round", 2);
       accepted.put("negotiation.performative", "accept");
       accepted.put("negotiation.result", "agreed");

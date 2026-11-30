@@ -71,6 +71,8 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 当前已用 `wsl-storage-success-20261126` 和 `wsl-storage-denied-20261126` 完成两条路径的存储验收；两次均查到 Metric、Trace、Log，原始查询保存在对应的 `.storage.json` 文件中。
 
+协商过程使用固定测试数据在 Transport 侧模拟；`SendStreamingMessage` Span 带有 `negotiation-t` 属性，用于展示模拟协商信号，不代表 West 与 Transport 已完成真实流式通信。授权校验和授权请求通过 `SendMessage` 发往选定的 OMC，展开 Span 属性可查看 `authorization-t` 和授权阶段。存储验收还会检查协商 Span 与两个授权阶段。
+
 四个独立 JVM 的演示入口：
 
 ```powershell
