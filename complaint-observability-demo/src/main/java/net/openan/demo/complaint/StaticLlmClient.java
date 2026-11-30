@@ -24,6 +24,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BiConsumer;
 import net.openan.a2at.sdk.llm.LLMClient;
 import net.openan.a2at.sdk.llm.LLMResponse;
 
@@ -33,6 +34,15 @@ import net.openan.a2at.sdk.llm.LLMResponse;
  */
 final class StaticLlmClient implements LLMClient {
     private static final ObjectMapper JSON = new ObjectMapper();
+    private final BiConsumer<Long, Long> usageRecorder;
+
+    StaticLlmClient() {
+        this((input, output) -> { });
+    }
+
+    StaticLlmClient(BiConsumer<Long, Long> usageRecorder) {
+        this.usageRecorder = usageRecorder;
+    }
 
     @Override
     public LLMResponse structured(
@@ -40,7 +50,24 @@ final class StaticLlmClient implements LLMClient {
             Map<String, Object> jsonSchema,
             Double temperature,
             Integer maxTokens) {
-        return new LLMResponse(response(jsonSchema), "demo-static-model", Map.of(), Map.of());
+        String result = response(jsonSchema);
+        try {
+            long input = estimateTokens(JSON.writeValueAsString(messages))
+                    + estimateTokens(JSON.writeValueAsString(jsonSchema));
+            usageRecorder.accept(input, estimateTokens(result));
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Cannot estimate simulated model usage", error);
+        }
+        return new LLMResponse(result, "demo-static-model", Map.of(), Map.of());
+    }
+
+    // A reproducible approximation, not a model tokenizer or billed usage.
+    static long estimateTokens(String text) {
+        long[] counts = text.codePoints().collect(() -> new long[2], (a, cp) -> {
+            if (Character.UnicodeScript.of(cp) == Character.UnicodeScript.HAN) a[0]++;
+            else a[1]++;
+        }, (a, b) -> { a[0] += b[0]; a[1] += b[1]; });
+        return Math.max(1, counts[0] + (counts[1] + 3) / 4);
     }
 
     private static String response(Map<String, Object> schema) {
