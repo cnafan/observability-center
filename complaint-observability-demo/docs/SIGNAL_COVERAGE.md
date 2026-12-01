@@ -56,13 +56,12 @@ OpenSearch 索引 `a2at-logs-v2` 中当前覆盖三类日志：
 
 日志中的 `traceId` 与 `spanId` 可直接用于跳转或调用 Jaeger Trace API；`attributes.run_id` 用于把单次 demo 运行报告和任务日志关联起来。
 
-## 尚未覆盖的 SDK 信号
+四进程的同步 `SendMessage` 客户端和服务端 Span 包含 `gen_ai.agent.a2a.request` 和 `gen_ai.agent.a2a.response` 摘要。请求摘要只包含消息类型、角色和消息片段数量；响应摘要包含响应类型和可获得的任务状态，服务端另标明处理成功或失败。传输异常时客户端记录 `transport_error`。摘要不包含原始提示词、投诉内容、响应正文或异常消息；历史 Span 不会自动补齐这些属性。
 
-这些信号在 Observability SDK 的定义中可用，但当前投诉处理故事线没有相应业务行为，因而不会导出样本。
+## 异步及模拟模型信号
 
-| 未覆盖信号 | 原因 | 何时补充 |
-| --- | --- | --- |
-| `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}` | 当前 A2A 交互是同步 `SendMessage`，没有流式任务 | 引入 `SendStreamingMessage` 或订阅任务状态时 |
+抢通任务产生 `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}`，以及 `SendStreamingMessage`、`SendStreamingMessage-event` 和 `SendStreamingMessage-end` Span；事件及结束 Span 与调用 Span 通过 Link 关联。诊断结果经真实 webhook 推送，发送侧产生 `SendPushNotification` Span。
+
 Token 指标 `gen_ai_client_inference_usage_input_tokens_total` 和 `gen_ai_client_inference_usage_output_tokens_total` 由四进程中的模拟模型调用产生。每次调用根据请求消息、JSON Schema 和响应文本估算用量：汉字按一个 token、其他字符按每四个字符约一个 token 计数。`gen_ai.provider.name=demo.mock` 和 `gen_ai.request.model=demo-static-model` 标识模拟来源。这是演示用的近似值，不代表实际模型分词或计费；指标按服务和时间窗口查询，不能视为单次 workflow 的精确用量。
 
 当前 demo 覆盖 workflow、step、Task-T、A2A 时延、通知计数、授权预校验、模拟 token 用量和多类日志；通知和授权行为使用模拟业务结果。

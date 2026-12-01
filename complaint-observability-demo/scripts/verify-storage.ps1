@@ -192,7 +192,7 @@ function Get-TraceVerification {
         }
     )
     $transportWorkflowLinked = $transportWorkflows.Count -gt 0 -and @($transportWorkflowParents | Where-Object {
-            $_.name -eq 'SendMessage' -and $_.kind -eq 2 -and $_.serviceName -eq 'complaint-transport'
+            $_.name -in @('SendMessage', 'SendStreamingMessage') -and $_.kind -eq 2 -and $_.serviceName -eq 'complaint-transport'
         }).Count -eq $transportWorkflows.Count
     $requiredInboundAttributes = @(
         'gen_ai.agent.a2a.operation.name',
@@ -253,7 +253,7 @@ function Get-TraceVerification {
                 -and $parent.name -eq 'SendMessage' `
                 -and $parent.attributes['gen_ai.agent.a2at.extension.name'] -eq 'negotiation-t'
         }).Count -gt 0
-    $requiredNotifications = if ($Case -eq 'success') { 4 } elseif ($Case -eq 'authorization-denied') { 1 } else { 0 }
+    $requiredNotifications = if ($Case -eq 'success') { 1 } else { 0 }
     $notificationPairs = @($sendMessageSpans | Where-Object {
             $_.serviceName -eq 'complaint-waimo' -and $_.kind -eq 2 `
                 -and $_.attributes['gen_ai.agent.a2at.extension.name'] -eq 'notification-t' `
@@ -262,6 +262,12 @@ function Get-TraceVerification {
                 -and $spanById[[string]$_.parentSpanId].kind -eq 3
         })
     $notificationsPresent = $notificationPairs.Count -ge $requiredNotifications
+    $pushSpans = @($spans | Where-Object { $_.name -eq 'SendPushNotification' -and $_.kind -eq 3 -and $_.serviceName -eq 'complaint-transport' })
+    $streamClients = @($spans | Where-Object { $_.name -eq 'SendStreamingMessage' -and $_.kind -eq 3 -and $_.serviceName -eq 'complaint-waimo' })
+    $streamServers = @($spans | Where-Object { $_.name -eq 'SendStreamingMessage' -and $_.kind -eq 2 -and $_.serviceName -eq 'complaint-transport' })
+    $streamLinked = if ($Case -eq 'diagnosis-failed') { $streamClients.Count -eq 0 -and $streamServers.Count -eq 0 } else {
+        $streamClients.Count -eq 1 -and $streamServers.Count -eq 1 -and $streamServers[0].parentSpanId -eq $streamClients[0].spanId
+    }
     $authorizationPresent = $Case -eq 'diagnosis-failed' -or $missingAuthorizationStages.Count -eq 0
     $valid = $spans.Count -gt 0 `
         -and $traceIds.Count -eq 1 `
@@ -279,6 +285,8 @@ function Get-TraceVerification {
         -and $transportInboundAttributesComplete `
         -and $negotiationPresent `
         -and $notificationsPresent `
+        -and $pushSpans.Count -eq 1 `
+        -and $streamLinked `
         -and $authorizationPresent
     return [pscustomobject]@{
         valid = $valid
@@ -309,6 +317,8 @@ function Get-TraceVerification {
         negotiationSpanCount = $negotiationSpans.Count
         notificationPairCount = $notificationPairs.Count
         notificationsPresent = $notificationsPresent
+        pushNotificationCount = $pushSpans.Count
+        streamLinked = $streamLinked
         authorizationPresent = $authorizationPresent
         missingAuthorizationStages = $missingAuthorizationStages
         spans = $spans
