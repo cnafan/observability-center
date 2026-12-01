@@ -139,6 +139,7 @@ final class MockAgentRouter {
     Map<String, Object> attributes = new LinkedHashMap<>(taskAttributes(agentName, metadata));
     attributes.putAll(protocolAttributes);
     String operation = "Leased-Line Complaint Restoration".equals(skill) ? "SendStreamingMessage" : "SendMessage";
+    attributes.put("operation.name", operation);
     try (ObservationSpan server = observe.trace(operation, SignalKind.SERVER, attributes)) {
       if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server);
       SendMessageResult result = dispatchOnServer(
@@ -240,7 +241,10 @@ final class MockAgentRouter {
                 }
                 boolean success = result.getFailureCode() == null;
                 String taskStatus = success ? "completed" : "failed";
-                Map<String, Object> taskMetric = Map.of("task.type", skill, "task.object", step, "task.status", taskStatus);
+                Map<String, Object> taskMetric = Map.of(
+                        "task.type", ComplaintTaskSemantics.taskType(metadata),
+                        "task.object", ComplaintTaskSemantics.taskObject(metadata),
+                        "task.status", taskStatus);
                 if (isTaskT(metadata)) {
                     observe.metric("task.duration", (System.nanoTime() - started) / 1_000_000.0, taskMetric);
                     observe.metric("task.count", 1, taskMetric);
@@ -618,6 +622,7 @@ final class MockAgentRouter {
         metadata.put("demo.skill", skill);
         metadata.put("demo.operation", operation);
         metadata.put("demo.agent", agentName);
+        ComplaintTaskSemantics.apply(metadata, agentName, skill);
     MessageContent content =
         new MessageContent(
                 List.of(new TextPart(encoded.promptText())), metadata, Set.of(encoded.extensionUri()));

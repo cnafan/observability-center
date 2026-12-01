@@ -47,7 +47,7 @@ class TaskTCodecTest {
         TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));
         String prompt = codec.encode("请诊断跨地市专线质差投诉").promptText();
 
-        assertTrue(prompt.contains("接入端口名称"));
+        assertTrue(prompt.contains("电路编号：广汕VC-8526"));
         assertTrue(codec.validate(prompt).success());
     }
 }

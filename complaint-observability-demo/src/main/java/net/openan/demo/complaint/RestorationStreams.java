@@ -45,9 +45,24 @@ final class RestorationStreams {
     static void emit(String runId, String stage, String text) {
         Stream stream = ACTIVE.get(runId);
         if (stream == null || stream.parent() == null) throw new IllegalStateException("Restoration stream unavailable");
+        boolean append = false;
+        boolean lastChunk = true;
+        Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+        attributes.put("operation.name", "SendStreamingMessage");
+        attributes.put("task_id", stream.emitter().getTaskId());
+        attributes.put("context_id", stream.emitter().getContextId());
+        attributes.put("streaming-event", "TaskArtifactUpdateEvent");
+        attributes.put("artifact.name", stage);
+        attributes.put("artifact.append", append);
+        attributes.put("artifact.last_chunk", lastChunk);
+        attributes.put("parts.number", 1L);
+        attributes.put("transport", "HTTP+JSON");
+        attributes.put("protocol.version", org.a2aproject.sdk.spec.AgentInterface.CURRENT_PROTOCOL_VERSION);
+        attributes.put("response", A2AObservationAttributes.artifactUpdateResponse(stage, append, lastChunk, 1));
         try (ObservationSpan event = stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
-                Map.of("streaming-event", "artifact", "artifact.name", stage), stream.parent())) {
-            stream.emitter().addArtifact(List.of(new TextPart(text)), stage, stage, Map.of("demo.stage", stage));
+                attributes, stream.parent())) {
+            stream.emitter().addArtifact(List.of(new TextPart(text)), stage, stage,
+                    Map.of("demo.stage", stage), append, lastChunk);
             event.ok();
         }
     }

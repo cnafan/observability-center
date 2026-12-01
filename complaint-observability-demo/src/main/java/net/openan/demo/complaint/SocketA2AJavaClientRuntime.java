@@ -236,6 +236,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         restorationMetadata.put("demo.skill", "Leased-Line Complaint Restoration");
         restorationMetadata.put("demo.task_id", UUID.randomUUID().toString());
         restorationMetadata.put("demo.diagnosis_summary", result.summary());
+        ComplaintTaskSemantics.applyRestoration(restorationMetadata);
         var old = params.message();
         var message = org.a2aproject.sdk.spec.Message.builder().messageId(UUID.randomUUID().toString())
                 .role(old.role()).parts(old.parts()).metadata(restorationMetadata).extensions(old.extensions())
@@ -248,6 +249,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             MessageSendParams params, ClientCallContext callContext, Consumer<ClientEvent> eventSink)
             throws Exception {
         Map<String, Object> attributes = new LinkedHashMap<>(A2AObservationAttributes.outbound(agentCard, params));
+        attributes.put("operation.name", "SendStreamingMessage");
         addExtensionAttributes(attributes, params.message().metadata());
         List<ClientEvent> events = java.util.Collections.synchronizedList(new ArrayList<>());
         CountDownLatch completed = new CountDownLatch(1);
@@ -269,7 +271,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                 try {
                     ClientEvent event = toClientEvent((EventKind) update);
                     try (ObservationSpan item = observe.trace("SendStreamingMessage-event", SignalKind.CLIENT,
-                            Map.of("streaming-event", update.getClass().getSimpleName()), span)) {
+                            A2AObservationAttributes.streamingEvent(agentCard, params, (EventKind) update), span)) {
                         events.add(event);
                         if (update instanceof TaskArtifactUpdateEvent artifact && artifact.artifact() != null) {
                             String stage = artifact.artifact().name();
