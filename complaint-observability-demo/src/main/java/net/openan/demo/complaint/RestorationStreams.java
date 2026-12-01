@@ -60,12 +60,34 @@ final class RestorationStreams {
         attributes.put("parts.number", 1L);
         attributes.put("transport", "HTTP+JSON");
         attributes.put("protocol.version", org.a2aproject.sdk.spec.AgentInterface.CURRENT_PROTOCOL_VERSION);
+        String skill = "restoration-plan".equals(stage)
+                ? "Restoration Plan Notification" : "Restoration Notification";
+        Case2BusinessScenario.streamAttributes(skill).forEach(attributes::put);
         attributes.put("response", A2AObservationAttributes.artifactUpdateResponse(stage, append, lastChunk, 1));
         try (ObservationSpan event = stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
                 attributes, stream.parent())) {
+            Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+            metadata.put("demo.stage", stage);
+            metadata.put("demo.run_id", runId);
+            Case2BusinessScenario.streamAttributes(skill)
+                    .forEach((key, value) -> metadata.put("demo." + key, value));
             stream.emitter().addArtifact(List.of(new TextPart(text)), stage, stage,
-                    Map.of("demo.stage", stage), append, lastChunk);
+                    metadata, append, lastChunk);
+            Map<String, Object> logAttributes = new java.util.LinkedHashMap<>(
+                    Case2BusinessScenario.streamAttributes(skill));
+            logAttributes.put("run_id", runId);
+            logAttributes.put("workflow.task_id", attributes.getOrDefault("workflow.task_id", "unknown"));
+            logAttributes.put("agent", "Transport Complaint Agent");
+            logAttributes.put("skill", skill);
+            logAttributes.put("status", "sent");
+            try (var scope = event.makeCurrent()) {
+                stream.observe().logRecord("demo.task", net.openan.observability.LogSeverity.INFO,
+                        text, logAttributes, null, null, null);
+            }
             event.ok();
+            stream.observe().metric("notification.count", 1, Map.of(
+                    "notification.topic", Case2BusinessScenario.notificationTopic(skill),
+                    "notification.result", "sent"));
         }
     }
 

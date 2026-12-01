@@ -156,7 +156,15 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                 try (var scope = clientSpan.makeCurrent()) {
                     try {
                         EventKind response = transport.sendMessage(params, callContext);
-                        clientSpan.attributes(Map.of("response", A2AObservationAttributes.response(response)));
+                        Map<String, Object> responseAttributes = new LinkedHashMap<>();
+                        responseAttributes.put("response", A2AObservationAttributes.response(response));
+                        Map<String, Object> metadata = params.message() == null || params.message().metadata() == null
+                                ? Map.of() : params.message().metadata();
+                        String responseIndex = Case2BusinessScenario.responseMessageIndex(agentCard.name(),
+                                String.valueOf(metadata.getOrDefault("demo.step", "")),
+                                String.valueOf(metadata.getOrDefault("demo.skill", "")));
+                        if (responseIndex != null) responseAttributes.put("story.response.index", responseIndex);
+                        clientSpan.attributes(responseAttributes);
                         addResponseEvent(events, eventSink, response);
                         clientSpan.ok();
                     } catch (Exception failure) {
@@ -232,16 +240,26 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                 || !java.util.Objects.equals(acceptedTask.contextId(), result.a2aContextId())) {
             throw new IOException("Diagnosis callback did not match the accepted A2A task");
         }
+        Map<String, Object> callbackAttributes = new LinkedHashMap<>(
+                Case2BusinessScenario.diagnosisWebhookAttributes());
+        callbackAttributes.put("run_id", runId);
+        callbackAttributes.put("workflow.task_id", taskId);
+        callbackAttributes.put("agent", "WAIMO Complaint Agent");
+        callbackAttributes.put("skill", "diagnosis-webhook");
+        callbackAttributes.put("status", result.success() ? "completed" : "failed");
+        callbackAttributes.put("simulation", "true");
         observe.logRecord("demo.task", net.openan.observability.LogSeverity.INFO,
-                "Diagnosis webhook received", Map.of("run_id", runId, "task_id", taskId,
-                        "agent", "WAIMO Complaint Agent", "skill", "diagnosis-webhook",
-                        "status", result.success() ? "completed" : "failed", "simulation", "true"), null, null, null);
+                "Diagnosis webhook received", callbackAttributes, null, null, null);
         if (!result.success()) throw new IOException("Diagnosis failed");
         if (result.summary() == null || result.summary().isBlank()) throw new IOException("Diagnosis result is missing");
         Map<String, Object> restorationMetadata = new LinkedHashMap<>(metadata);
+        restorationMetadata.keySet().removeIf(key -> key.startsWith("demo.story."));
         restorationMetadata.put("demo.skill", "Leased-Line Complaint Restoration");
         restorationMetadata.put("demo.task_id", UUID.randomUUID().toString());
         restorationMetadata.put("demo.diagnosis_summary", result.summary());
+        Case2BusinessScenario.businessAttributes(
+                        "Transport Complaint Agent", "抢通执行", "Leased-Line Complaint Restoration")
+                .forEach((key, value) -> restorationMetadata.put("demo." + key, value));
         ComplaintTaskSemantics.applyRestoration(restorationMetadata);
         var old = params.message();
         var message = org.a2aproject.sdk.spec.Message.builder().messageId(UUID.randomUUID().toString())
@@ -358,6 +376,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
     private static void addExtensionAttributes(Map<String, Object> attributes, Map<String, Object> metadata) {
         String extension = String.valueOf(metadata.getOrDefault("demo.extension.name", "task-t"));
         attributes.put("extension.name", extension);
+        A2AObservationAttributes.addWorkflowAttributes(attributes, metadata);
         String skill = String.valueOf(metadata.getOrDefault("demo.skill", "unknown"));
         if ("negotiation-t".equals(extension)) {
             A2AObservationAttributes.addNegotiation(attributes, metadata);
@@ -377,7 +396,6 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
 
     private static String notificationTopic(String skill) {
         return switch (skill) {
-            case "Root Cause Summarization" -> "root-cause.reported";
             case "Restoration Plan Notification" -> "restoration-plan.reported";
             case "Restoration Notification" -> "restoration-result.reported";
             case "Restoration Result Reply" -> "sla-verification.reported";

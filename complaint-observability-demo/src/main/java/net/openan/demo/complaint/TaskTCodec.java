@@ -94,8 +94,7 @@ final class TaskTCodec {
         if (skill.contains("Authorization")) {
             return client.generateAuthPromptFromText(text, StandardTemplates.AUTHORIZATION_POLICY_MANAGEMENT);
         }
-        if (skill.contains("Notification") || skill.equals("Restoration Result Reply")
-                || skill.equals("Root Cause Summarization")) {
+        if (skill.contains("Notification") || skill.equals("Restoration Result Reply")) {
             return client.generateNotificationPromptFromText(text, StandardTemplates.SERVICE_RECOVERY);
         }
         return encode(instruction);
