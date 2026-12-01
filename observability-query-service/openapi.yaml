@@ -1,4 +1,4 @@
-﻿openapi: 3.0.3
+openapi: 3.0.3
 info:
   title: OpenAN Observability Workflow Query Service
   version: 0.1.0
@@ -36,7 +36,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       responses:
         '200':
           description: Workflow detail
@@ -52,7 +52,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -73,7 +73,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -94,7 +94,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:

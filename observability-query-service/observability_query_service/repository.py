@@ -115,10 +115,15 @@ class WorkflowRepository:
         return tasks
 
     def find(self, run_id):
-        """按标识查找任务：traceId（主键，每次执行的 trace 唯一）或 runId / workflowId（兼容）。"""
-        tasks = self.tasks()
-        for task in reversed(tasks):
-            if task.get("traceId") == run_id or task.get("workflowId") == run_id or task["runId"] == run_id:
+        """按标识查找任务：traceId（主键，每次执行的 trace 唯一）优先；
+        runId 精确匹配次之；workflowId 为兼容键（同一工作流多次执行共用），
+        tasks 先按 startedAt 降序排序，兼容命中确定性返回最新一次执行。"""
+        tasks = sorted(self.tasks(), key=lambda t: t.get("startedAt", ""), reverse=True)
+        for task in tasks:
+            if task.get("traceId") == run_id or task.get("runId") == run_id:
+                return task
+        for task in tasks:
+            if task.get("workflowId") == run_id:
                 return task
         return None
 
