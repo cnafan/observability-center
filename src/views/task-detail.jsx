@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState } from 'react';
-import { SIGNAL_TABS } from '../lib/constants';
+import { SIGNAL_TABS, TopologyGraph } from '../lib/constants';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { explainNetworkError } from '../lib/net-error';
 import { AttrChip, StatusPill } from '../ui/common';
@@ -41,7 +41,7 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                 <div className="obs-detail-title">
                     <span className="obs-task-name">{task.title}</span>
                     <span className="obs-task-meta">
-                        {task.taskId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
+                        TraceID {task.trace?.traceID || task.traceId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
                     </span>
                 </div>
                 <StatusPill status={task.status} />

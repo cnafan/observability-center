@@ -19,15 +19,16 @@ export default function ObservationCenterPlugin() {
     const [view, setView] = useState(null);
     const backToList = () => { setSelected(null); setView(null); };
 
-    // 选中一个任务：API 模式下按需拉取详情（trace/logs/metrics），标识用 workflowId；模拟模式直接用列表里的 task
+    // 选中一个任务：API 模式下按需拉取详情（trace/logs/metrics）。
+    // 查询键用 traceId（每次执行的 trace 唯一且可读性好）；workflowId 同工作流多次执行会撞车，仅作展示。
     const openTask = (task, nextView) => {
         setSelected(task);
         setView(nextView);
-        if (usingApi) tasks.loadDetail(task.taskId || task.runId);
+        if (usingApi) tasks.loadDetail(task.traceId || task.runId || task.taskId);
     };
 
-    // 详情就绪前先用列表摘要占位，避免空白；就绪后换成完整 task（按请求标识比对，workflowId 优先）
-    const selectedId = selected?.taskId || selected?.runId;
+    // 详情就绪前先用列表摘要占位，避免空白；就绪后换成完整 task（按请求标识比对）
+    const selectedId = selected?.traceId || selected?.runId || selected?.taskId;
     const detailTask = usingApi && tasks.detail.task && tasks.detail.id === selectedId ? tasks.detail.task : selected;
     const detailLoading = usingApi && selected && tasks.detail.loading && tasks.detail.id === selectedId;
     const detailError = usingApi && selected && !tasks.detail.loading && tasks.detail.error && tasks.detail.id === selectedId

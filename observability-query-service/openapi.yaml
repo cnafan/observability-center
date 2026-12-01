@@ -36,7 +36,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?workflowId (preferred) or runId.
+          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
       responses:
         '200':
           description: Workflow detail
@@ -52,7 +52,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?workflowId (preferred) or runId.
+          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -73,7 +73,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?workflowId (preferred) or runId.
+          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -94,7 +94,7 @@ paths:
           name: id
           required: true
           schema: { type: string }
-          description: Workflow identifier 鈥?workflowId (preferred) or runId.
+          description: Workflow identifier 鈥?traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:

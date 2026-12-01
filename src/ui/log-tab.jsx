@@ -4,6 +4,12 @@ import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
 import { DimensionBlock } from '../views/task-detail';
 
+// log 页页签顺序：协作工作流第一、A2A-T 消息第二（仅本页生效，不影响指标页的筛选顺序）
+const LOG_TAB_ORDER = ['workflow', 'message', 'agent'];
+const ORDERED_TABS = LOG_TAB_ORDER
+    .map((key) => DIM_TABS.find((t) => t.key === key))
+    .filter(Boolean);
+
 export function LogTab({ task, focus = null }) {
     const [sel, setSel] = useState(null);
     // 从 Trace 的 span 详情跳转过来时：定位并选中目标日志（focus.logIndex = task.logs 的 _index）
@@ -30,7 +36,7 @@ export function LogTab({ task, focus = null }) {
     return (
         <div className="obs-split">
             <div className="obs-split-left">
-                {DIM_TABS.map((t) => (
+                {ORDERED_TABS.map((t) => (
                     <DimensionBlock key={t.key} label={t.label} note={DIM_NOTES[t.key]}>
                         <div className="obs-panel">
                             <div className="obs-prom-panel-head">

@@ -23,24 +23,17 @@ export function TraceContent({ task, onJumpToLog = null }) {
         totalMs: Math.max(task.durationMs, 1),
         traceStartISO: task.startedAt,
     });
-    const selLog = (l) => setSel({
-        kind: 'log',
-        title: `日志属性 · ${l.name}`,
-        id: l.spanID || l.name,
-        attrs: l.attributes || {},
-        logRef: l,
-    });
     return (
         <div className="obs-split">
             <div className="obs-panel obs-split-left">
                 <div className="obs-prom-panel-head">
                     <div className="obs-prom-panel-title">
                         <span className="obs-prom-expr">协作任务 Trace · 观测信号挂接关系</span>
-                        <span className="obs-prom-panel-sub">按 Span 挂接关系（父子嵌套）展示 · 点「收起日志」折叠 · Jaeger v2 → OpenSearch jaeger-*</span>
+                        <span className="obs-prom-panel-sub">按 Span 父子层级展示 · 点行在右侧查看属性 · Jaeger v2 → OpenSearch jaeger-*</span>
                     </div>
                     {task.trace?.traceID && <IdChip id={task.trace.traceID} prefix="TraceID" tone="blue" />}
                 </div>
-                <SpanTree task={task} onSelectSpan={selSpan} onSelectLog={selLog} sel={sel} />
+                <SpanTree task={task} onSelectSpan={selSpan} sel={sel} />
             </div>
             <AttrInspector sel={sel} onJumpToLog={onJumpToLog} />
         </div>

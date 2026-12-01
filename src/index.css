@@ -1237,9 +1237,12 @@ html.dark .obs-chart { border-color: rgba(127, 127, 127, 0.24); background: rgba
 }
 
 .obs-tree-row-inner {
-    display: flex;
+    /* 固定列宽 grid：除名称列外全部固定像素——时长等标签宽度变化不再挤压名称列，
+       bar 列起点对所有行恒定，瀑布图时间轴一列对齐 */
+    display: grid;
+    grid-template-columns: minmax(240px, 1.5fr) 172px 200px 76px 104px;
     align-items: center;
-    gap: 10px;
+    column-gap: 10px;
     min-width: 0;
     flex: 1 1 auto;
 }
@@ -1296,19 +1299,26 @@ html.dark .obs-idchip-copied { color: #4ade80; }
     align-items: center;
     gap: 7px;
     min-width: 0;
-    flex: 1 1 auto;
     white-space: nowrap;
+    overflow: hidden;
+}
+
+.obs-tree-op {
+    font-weight: 700;
+    font-size: 12.5px;
+    min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
 }
 
-.obs-tree-op { font-weight: 700; font-size: 12.5px; }
+.obs-wf-service { flex: 0 0 auto; }
 
-.obs-tree-bar-wrap { width: 190px; flex: 0 0 auto; }
+.obs-tree-bar-wrap { width: 200px; flex: 0 0 auto; }
 
 .obs-tree-bar-track {
     position: relative;
     display: block;
+    width: 100%;
     height: 12px;
     border-radius: 5px;
     background: rgba(127, 127, 127, 0.13);
@@ -1317,10 +1327,12 @@ html.dark .obs-idchip-copied { color: #4ade80; }
 
 .obs-tree-logcol {
     flex: 0 0 auto;
-    min-width: 98px;
+    width: 104px;
     display: flex;
     justify-content: flex-end;
 }
+
+.obs-wf-dur { width: 76px; }
 
 .obs-tree-logbtn { font-size: 12px; padding: 3px 9px; }
 

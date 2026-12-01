@@ -197,7 +197,7 @@ export function BusinessObservationView({ task, onBack, loading = false, error =
                 <div className="obs-detail-title">
                     <span className="obs-task-name">{task.title}</span>
                     <span className="obs-task-meta">
-                        业务观测 · {task.taskId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
+                        业务观测 · TraceID {task.trace?.traceID || task.traceId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
                     </span>
                 </div>
                 <StatusPill status={task.status} />
