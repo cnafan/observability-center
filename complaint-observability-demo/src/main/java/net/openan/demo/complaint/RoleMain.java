@@ -82,7 +82,7 @@ public final class RoleMain {
             TaskTCodec taskT = new TaskTCodec(env, observe, spec.agentName());
             DiagnosisCallbacks diagnosisCallbacks = spec == RoleSpec.WAIMO ? new DiagnosisCallbacks() : null;
             observe.log("agent.lcm", LogSeverity.INFO, "Agent process starting",
-                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "starting"), (net.openan.observability.ObservationSpan) null);
+                    lifecycleAttributes(spec, "starting"), (net.openan.observability.ObservationSpan) null);
             TraceParentRegistry traceParents = new TraceParentRegistry(null);
             if (spec == RoleSpec.TRANSPORT) {
                 WorkflowEngineClientConfig config = clientConfig();
@@ -130,7 +130,7 @@ public final class RoleMain {
                         diagnosisCallbacks);
             }
             observe.log("agent.lcm", LogSeverity.INFO, "Agent service ready",
-                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "running"), (net.openan.observability.ObservationSpan) null);
+                    lifecycleAttributes(spec, "running"), (net.openan.observability.ObservationSpan) null);
             System.out.println("ROLE=" + spec.roleName());
             System.out.println("ROLE_URL=" + server.url());
             System.out.println("ROLE_SERVICE=" + serviceName);
@@ -184,7 +184,7 @@ public final class RoleMain {
             }
             shutdown.await(365, TimeUnit.DAYS);
             observe.log("agent.lcm", LogSeverity.INFO, "Agent service stopping",
-                    Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "stopping"), (net.openan.observability.ObservationSpan) null);
+                    lifecycleAttributes(spec, "stopping"), (net.openan.observability.ObservationSpan) null);
             flushed = sdk.flush(10, TimeUnit.SECONDS);
         } finally {
             if (ownedClient != null) {
@@ -323,6 +323,22 @@ public final class RoleMain {
         } catch (NumberFormatException error) {
             throw new IllegalArgumentException(name + " must be an integer", error);
         }
+    }
+
+    private static Map<String, Object> lifecycleAttributes(RoleSpec spec, String state) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("gen_ai.agent.name", spec.agentName());
+        attributes.put("agent.role", spec.roleName());
+        attributes.put("agent.skills", switch (spec) {
+            case WAIMO -> List.of("Complaint Intake and Classification", "Complaint Root Cause Analysis",
+                    "Complaint Resolution and Closure");
+            case TRANSPORT -> List.of("Transport Network Fault Identification", "Transport Network Fault Diagnosis",
+                    "Transport Network Fault Handling");
+            case WEST -> List.of("Regional Fault Diagnosis", "Network Operation Authorization");
+            case EAST -> List.of("Regional Fault Diagnosis");
+        });
+        attributes.put("agent.state", state);
+        return attributes;
     }
 
     private static void validateCase(String caseName) {

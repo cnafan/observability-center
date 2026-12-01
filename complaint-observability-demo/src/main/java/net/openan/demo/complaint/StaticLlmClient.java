@@ -107,12 +107,11 @@ final class StaticLlmClient implements LLMClient {
 
     private static String valueFor(String name) {
         if (name.contains("任务对象")) {
-            return "接入端口名称：P781-YSXR-PTN7900-2-TPA1EG24-03";
+            return ComplaintTaskSemantics.CIRCUIT;
         }
         if (name.contains("任务上下文")) {
-            return "投诉分类：专线质差；问题发生时间：2026-05-11T08:21:46Z；"
-                    + "OSS侧事件流水号：event-id-20260511-09013；"
-                    + "投诉详情：深圳访问广州的响应时延从12ms升至320ms，业务访问超时。";
+            return "故障发生时间：2026-10-28 10:20:08；故障现象：专线质差；"
+                    + "投诉工单编号：WO-20261028-5829；投诉所在城市：广州。";
         }
         return "demo-value";
     }

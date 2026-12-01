@@ -201,6 +201,33 @@ class MockAgentMappingTest {
         assertTrue(summary.contains("failure"));
         assertFalse(summary.contains("customer-sensitive-content"));
     }
+
+    @Test
+    void taskTAttributesUseTheBusinessObjectInsteadOfThePsopStepName() {
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("demo.skill", "Leased-Line Complaint Diagnosis");
+        metadata.put("demo.step", "投诉诊断处置");
+        ComplaintTaskSemantics.apply(metadata, "Transport Complaint Agent", "Leased-Line Complaint Diagnosis");
+
+        Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+        A2AObservationAttributes.addTaskT(attributes, metadata);
+
+        assertEquals("集客专线业务投诉诊断", attributes.get("task.type"));
+        assertEquals(ComplaintTaskSemantics.CIRCUIT, attributes.get("task.object"));
+    }
+
+    @Test
+    void restorationTaskUsesTheRestorationBusinessSemantics() {
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>();
+        metadata.put("demo.step", "投诉诊断处置");
+        ComplaintTaskSemantics.applyRestoration(metadata);
+
+        Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+        A2AObservationAttributes.addTaskT(attributes, metadata);
+
+        assertEquals("集客专线业务投诉抢通", attributes.get("task.type"));
+        assertEquals(ComplaintTaskSemantics.CIRCUIT, attributes.get("task.object"));
+    }
     @Test
     void keepsThePr29NamesMappedToMockagentCards() throws Exception {
         ObjectMapper mapper = new ObjectMapper();
