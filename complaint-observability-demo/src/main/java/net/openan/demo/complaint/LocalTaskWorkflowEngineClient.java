@@ -83,7 +83,20 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
                                 "status", "started", "simulation", "true"), null, null, null);
             }
             simulatedDelay(runId, skill);
-            if (localAgentName.equals("Transport Complaint Agent") && isNotification(skill)) {
+            if (localAgentName.equals("Transport Complaint Agent")
+                    && (skill.equals("Restoration Plan Notification") || skill.equals("Restoration Notification"))) {
+                try (var scope = substep.makeCurrent()) {
+                    String stage = skill.equals("Restoration Plan Notification") ? "restoration-plan" : "restoration-result";
+                    String value = skill.equals("Restoration Plan Notification")
+                            ? "模拟抢通方案：经授权后调整传输路径" : "模拟抢通结果：路径调整完成";
+                    RestorationStreams.emit(runId, stage, value);
+                } catch (RuntimeException error) {
+                    substep.error(error);
+                    return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_FAILED")
+                            .failureCode("stream.delivery_failed").failureMessage("Restoration stream unavailable").build());
+                }
+            } else if (localAgentName.equals("Transport Complaint Agent") && isNotification(skill)
+                    && !"Root Cause Summarization".equals(skill)) {
                 String taskId = text(metadata, "demo.task_id", "unknown");
                 if (traceParents != null) traceParents.register(taskId, substep);
                 SendMessageResult notification;

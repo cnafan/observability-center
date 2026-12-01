@@ -19,16 +19,28 @@
 
 package net.openan.demo.complaint;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.openan.workflow.engine.model.SendMessageResult;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
+import org.a2aproject.sdk.spec.Artifact;
+import org.a2aproject.sdk.spec.EventKind;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.MessageSendParams;
+import org.a2aproject.sdk.spec.Task;
+import org.a2aproject.sdk.spec.TaskArtifactUpdateEvent;
+import org.a2aproject.sdk.spec.TaskState;
+import org.a2aproject.sdk.spec.TaskStatus;
+import org.a2aproject.sdk.spec.TaskStatusUpdateEvent;
 
 /** Builds configured A2A and A2A-T span attributes from protocol objects. */
 final class A2AObservationAttributes {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private A2AObservationAttributes() {
     }
 
@@ -43,11 +55,47 @@ final class A2AObservationAttributes {
         return attributes;
     }
 
-    static Map<String, Object> inbound(String agentName, Message message) {
+    static Map<String, Object> inbound(String agentName, String agentVersion, Message message) {
         Map<String, Object> attributes = fromMessage(agentName, message);
         addText(attributes, "transport", "HTTP+JSON");
         addText(attributes, "protocol.version", AgentInterface.CURRENT_PROTOCOL_VERSION);
-        addText(attributes, "gen_ai.agent.version", "0.1.0");
+        addText(attributes, "gen_ai.agent.version", agentVersion);
+        return attributes;
+    }
+
+    static Map<String, Object> streamingEvent(AgentCard agentCard, MessageSendParams params, EventKind event) {
+        Map<String, Object> attributes = new LinkedHashMap<>(outbound(agentCard, params));
+        attributes.put("operation.name", "SendStreamingMessage");
+        attributes.put("streaming-event", event.getClass().getSimpleName());
+        attributes.put("response", response(event));
+        attributes.remove("parts.number");
+
+        if (event instanceof TaskArtifactUpdateEvent artifactUpdate) {
+            replaceText(attributes, "task_id", artifactUpdate.taskId());
+            replaceText(attributes, "context_id", artifactUpdate.contextId());
+            Artifact artifact = artifactUpdate.artifact();
+            if (artifact != null) {
+                addText(attributes, "artifact.name", artifact.name());
+                if (artifact.parts() != null) attributes.put("parts.number", (long) artifact.parts().size());
+            }
+            addBoolean(attributes, "artifact.append", artifactUpdate.append());
+            addBoolean(attributes, "artifact.last_chunk", artifactUpdate.lastChunk());
+        } else if (event instanceof TaskStatusUpdateEvent statusUpdate) {
+            replaceText(attributes, "task_id", statusUpdate.taskId());
+            replaceText(attributes, "context_id", statusUpdate.contextId());
+            if (statusUpdate.status() != null) addTaskState(attributes, statusUpdate.status());
+        } else if (event instanceof Task task) {
+            replaceText(attributes, "task_id", task.id());
+            replaceText(attributes, "context_id", task.contextId());
+            if (task.status() != null) addTaskState(attributes, task.status());
+        } else if (event instanceof Message message) {
+            replaceText(attributes, "task_id", message.taskId());
+            replaceText(attributes, "context_id", message.contextId());
+            replaceText(attributes, "message_id", message.messageId());
+            attributes.remove("role");
+            if (message.role() != null) addText(attributes, "role", message.role().toString());
+            if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
+        }
         return attributes;
     }
 
@@ -63,13 +111,82 @@ final class A2AObservationAttributes {
         List<String> extensions = message.extensions();
         if (extensions != null && !extensions.isEmpty()) addText(attributes, "extensions", String.join(",", extensions));
         if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("kind", "message");
+        if (message.role() != null) request.put("role", message.role().toString());
+        request.put("parts_count", message.parts() == null ? 0 : message.parts().size());
+        attributes.put("request", json(request));
         return attributes;
+    }
+
+    static String response(EventKind response) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        if (response instanceof Task task) {
+            summary.put("kind", "task");
+            if (task.status() != null && task.status().state() != null)
+                summary.put("task_state", task.status().state().name());
+        } else if (response instanceof TaskStatusUpdateEvent statusUpdate) {
+            summary.put("kind", "task_status_update");
+            if (statusUpdate.status() != null && statusUpdate.status().state() != null)
+                summary.put("task_state", statusUpdate.status().state().name());
+        } else if (response instanceof TaskArtifactUpdateEvent artifactUpdate) {
+            summary.put("kind", "task_artifact_update");
+            Artifact artifact = artifactUpdate.artifact();
+            if (artifact != null) addText(summary, "artifact_name", artifact.name());
+            if (artifactUpdate.append() != null) summary.put("append", artifactUpdate.append());
+            if (artifactUpdate.lastChunk() != null) summary.put("last_chunk", artifactUpdate.lastChunk());
+            if (artifact != null && artifact.parts() != null) summary.put("parts_count", artifact.parts().size());
+        } else if (response instanceof Message) {
+            summary.put("kind", "message");
+        } else {
+            summary.put("kind", "other");
+        }
+        return json(summary);
+    }
+
+    static String artifactUpdateResponse(String artifactName, boolean append, boolean lastChunk, int partsCount) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("kind", "task_artifact_update");
+        addText(summary, "artifact_name", artifactName);
+        summary.put("append", append);
+        summary.put("last_chunk", lastChunk);
+        summary.put("parts_count", partsCount);
+        return json(summary);
+    }
+
+    static String response(SendMessageResult result) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("kind", "task");
+        String state = result.getTaskState();
+        if (state != null && state.matches("TASK_STATE_[A-Z_]+")) summary.put("task_state", state);
+        summary.put("outcome", result.getFailureCode() == null ? "success" : "failure");
+        return json(summary);
+    }
+
+    static String responseTransportError() {
+        return json(Map.of("outcome", "transport_error"));
+    }
+
+    static String responseTaskState(String taskState, boolean success) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("kind", "task");
+        summary.put("task_state", taskState);
+        summary.put("outcome", success ? "success" : "failure");
+        return json(summary);
+    }
+
+    private static String json(Map<String, Object> value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Cannot serialize A2A summary", error);
+        }
     }
 
     static void addTaskT(Map<String, Object> attributes, Map<String, Object> metadata) {
         attributes.put("extension.name", "task-t");
-        addText(attributes, "task.type", string(metadata, "demo.skill"));
-        addText(attributes, "task.object", string(metadata, "demo.step"));
+        addText(attributes, "task.type", ComplaintTaskSemantics.taskType(metadata));
+        addText(attributes, "task.object", ComplaintTaskSemantics.taskObject(metadata));
         addText(attributes, "task_id", string(metadata, "demo.task_id"));
         addText(attributes, "context_id", string(metadata, "demo.run_id"));
     }
@@ -81,6 +198,8 @@ final class A2AObservationAttributes {
         }
         Object round = metadata.get("demo.negotiation.round");
         if (round instanceof Number) attributes.put("negotiation.round", ((Number) round).longValue());
+        Object totalRounds = metadata.get("demo.negotiation.total_rounds");
+        if (totalRounds instanceof Number) attributes.put("negotiation.total_rounds", ((Number) totalRounds).longValue());
     }
 
     private static String string(Map<String, Object> metadata, String key) {
@@ -89,5 +208,24 @@ final class A2AObservationAttributes {
 
     private static void addText(Map<String, Object> attributes, String key, String value) {
         if (value != null && !value.isBlank()) attributes.put(key, value);
+    }
+
+    private static void replaceText(Map<String, Object> attributes, String key, String value) {
+        attributes.remove(key);
+        addText(attributes, key, value);
+    }
+
+    private static void addBoolean(Map<String, Object> attributes, String key, Boolean value) {
+        if (value != null) attributes.put(key, value);
+    }
+
+    private static void addTaskState(Map<String, Object> attributes, TaskStatus status) {
+        if (status.state() != null) attributes.put("task.status.state", taskState(status.state()));
+    }
+
+    private static String taskState(TaskState state) {
+        String value = state.name();
+        if (value.startsWith("TASK_STATE_")) value = value.substring("TASK_STATE_".length());
+        return value.toLowerCase(Locale.ROOT);
     }
 }

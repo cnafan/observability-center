@@ -30,6 +30,10 @@ import dev.openan.workflow.engine.runner.ExecutePsop;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
 import net.openan.observability.Observability;
 
 /** Executes the Transport-view PSOP after WAIMO dispatches a diagnosis task. */
@@ -42,6 +46,9 @@ final class LayeredTransportWorkflow {
     private final TaskTCodec taskT;
     private final WorkflowEngineClient client;
 
+    enum Phase { DIAGNOSIS, RESTORATION }
+    private static final Set<String> DIAGNOSIS_STEPS = Set.of("数据关联", "检索网络智能体", "双侧根因定位", "根因总结");
+
     LayeredTransportWorkflow(
             String caseName, Observability observe, TaskTCodec taskT, WorkflowEngineClient client) {
         this.caseName = caseName;
@@ -51,9 +58,13 @@ final class LayeredTransportWorkflow {
     }
 
     SendMessageResult execute(MessageContent request) {
+        return execute(request, null);
+    }
+
+    SendMessageResult execute(MessageContent request, Phase phase) {
         String runId = String.valueOf(request.metadata().getOrDefault("demo.run_id", "unknown"));
         try {
-            Workflow workflow = load();
+            Workflow workflow = phase == null ? load() : loadPhase(phase);
             ExecutionResult result = ExecutePsop.builder()
                     .psop(workflow)
                     .engineClient(client)
@@ -66,7 +77,9 @@ final class LayeredTransportWorkflow {
             if (result.isSuccess()) {
                 return SendMessageResult.builder()
                         .taskState("TASK_STATE_COMPLETED")
-                        .text("Transport PSOP completed")
+                        .text(phase == Phase.DIAGNOSIS
+                                ? "模拟诊断结果：A端专线路径拥塞，Z端未发现异常；建议调整承载路径"
+                                : "Transport PSOP completed")
                         .build();
             }
             return SendMessageResult.builder()
@@ -90,6 +103,29 @@ final class LayeredTransportWorkflow {
             }
             Map<String, Object> data = JSON.readValue(input, new TypeReference<>() {
             });
+            return Workflow.fromMap(data);
+        }
+    }
+
+    /** Selects phase steps from the original PSOP while preserving their internal routes. */
+    static Workflow loadPhase(Phase phase) throws IOException {
+        try (InputStream input = LayeredTransportWorkflow.class.getResourceAsStream(RESOURCE)) {
+            if (input == null) throw new IOException("Missing PSOP resource " + RESOURCE);
+            Map<String, Object> data = JSON.readValue(input, new TypeReference<>() { });
+            @SuppressWarnings("unchecked")
+            List<Map<String, Object>> original = (List<Map<String, Object>>) data.get("steps");
+            List<Map<String, Object>> selected = new ArrayList<>();
+            for (Map<String, Object> raw : original) {
+                boolean diagnosis = DIAGNOSIS_STEPS.contains(String.valueOf(raw.get("name")));
+                if (diagnosis != (phase == Phase.DIAGNOSIS)) continue;
+                Map<String, Object> step = new LinkedHashMap<>(raw);
+                if (phase == Phase.DIAGNOSIS && "根因总结".equals(step.get("name"))) {
+                    step.put("next", List.of(Map.of("step", "end", "condition", "")));
+                }
+                selected.add(step);
+            }
+            if (selected.isEmpty()) throw new IOException("Transport PSOP phase has no steps: " + phase);
+            data.put("steps", selected);
             return Workflow.fromMap(data);
         }
     }

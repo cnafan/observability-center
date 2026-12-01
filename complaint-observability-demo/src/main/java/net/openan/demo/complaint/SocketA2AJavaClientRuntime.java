@@ -40,6 +40,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import net.openan.observability.Observability;
 import net.openan.observability.ObservationSpan;
@@ -76,6 +79,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
     private final Observability observe;
     private final ObservationSpan traceParent;
     private final TraceParentRegistry traceParents;
+    private final DiagnosisCallbacks diagnosisCallbacks;
 
     SocketA2AJavaClientRuntime(long timeoutSeconds) {
         this(timeoutSeconds, null, null);
@@ -95,6 +99,11 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             Observability observe,
             ObservationSpan traceParent,
             TraceParentRegistry traceParents) {
+        this(timeoutSeconds, observe, traceParent, traceParents, null);
+    }
+
+    SocketA2AJavaClientRuntime(long timeoutSeconds, Observability observe, ObservationSpan traceParent,
+            TraceParentRegistry traceParents, DiagnosisCallbacks diagnosisCallbacks) {
         if (timeoutSeconds <= 0 || timeoutSeconds > Integer.MAX_VALUE / 1000L) {
             throw new IllegalArgumentException("timeoutSeconds must be positive and fit an int");
         }
@@ -102,6 +111,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         this.observe = observe;
         this.traceParent = traceParent;
         this.traceParents = traceParents;
+        this.diagnosisCallbacks = diagnosisCallbacks;
     }
 
     @Override
@@ -118,7 +128,12 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         UrlConnectionA2AHttpClient httpClient = new UrlConnectionA2AHttpClient(timeoutMillis);
         RestTransport transport = null;
         ObservationSpan clientSpan = null;
+        Throwable requestFailure = null;
         long started = System.nanoTime();
+        boolean streaming = params.message() != null && params.message().metadata() != null
+                && "Leased-Line Complaint Restoration".equals(params.message().metadata().get("demo.skill"));
+        boolean diagnosis = diagnosisCallbacks != null && params.message() != null && params.message().metadata() != null
+                && "Leased-Line Complaint Diagnosis".equals(params.message().metadata().get("demo.skill"));
         try {
             if (agentCard.supportedInterfaces() == null || agentCard.supportedInterfaces().isEmpty()) {
                 throw new IOException("Agent card has no supported interfaces: " + agentCard.name());
@@ -128,15 +143,26 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                     agentCard,
                     agentCard.supportedInterfaces().get(0),
                     List.of());
+            if (streaming) {
+                return sendRestorationStream(transport, httpClient, agentCard, params, callContext, eventSink);
+            }
+            if (diagnosis) {
+                return sendDiagnosisAndRestore(transport, httpClient, agentCard, params, callContext, eventSink);
+            }
             clientSpan = startClientSpan(agentCard, params);
             if (clientSpan == null) {
                 addResponseEvent(events, eventSink, transport.sendMessage(params, callContext));
             } else {
                 try (var scope = clientSpan.makeCurrent()) {
                     try {
-                        addResponseEvent(events, eventSink, transport.sendMessage(params, callContext));
+                        EventKind response = transport.sendMessage(params, callContext);
+                        clientSpan.attributes(Map.of("response", A2AObservationAttributes.response(response)));
+                        addResponseEvent(events, eventSink, response);
                         clientSpan.ok();
                     } catch (Exception failure) {
+                        requestFailure = failure;
+                        clientSpan.attributes(Map.of("response", A2AObservationAttributes.responseTransportError(),
+                                "error.type", failure.getClass().getSimpleName()));
                         clientSpan.error(failure);
                         throw failure;
                     }
@@ -146,11 +172,11 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         } catch (Exception failure) {
             throw new IllegalStateException("A2A HTTP request failed", failure);
         } finally {
-            if (observe != null) {
+            if (observe != null && !diagnosis && !streaming) {
                 observe.metric(
                         "gen_ai.client.operation.duration",
                         (System.nanoTime() - started) / 1_000_000_000.0,
-                        Map.of("operation.name", "SendMessage"));
+                        metricAttributes("SendMessage", requestFailure));
             }
             if (clientSpan != null) {
                 clientSpan.close();
@@ -158,6 +184,150 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             if (transport != null) {
                 transport.close();
             }
+        }
+    }
+
+    private Iterable<ClientEvent> sendDiagnosisAndRestore(RestTransport transport, UrlConnectionA2AHttpClient httpClient,
+            AgentCard card, MessageSendParams params, ClientCallContext callContext, Consumer<ClientEvent> sink)
+            throws Exception {
+        Map<String, Object> metadata = params.message().metadata();
+        String runId = String.valueOf(metadata.get("demo.run_id"));
+        String taskId = String.valueOf(metadata.get("demo.task_id"));
+        var pending = diagnosisCallbacks.expect(runId, taskId, java.time.Duration.ofMillis(timeoutMillis));
+        var original = params.configuration();
+        var configuration = org.a2aproject.sdk.spec.MessageSendConfiguration.builder()
+                .returnImmediately(true)
+                .acceptedOutputModes(original == null ? null : original.acceptedOutputModes())
+                .historyLength(original == null ? null : original.historyLength())
+                .taskPushNotificationConfig(original == null ? null : original.taskPushNotificationConfig())
+                .build();
+        var request = new MessageSendParams(params.message(), configuration, params.metadata(), params.tenant());
+        long start = System.nanoTime();
+        Task acceptedTask;
+        Throwable requestFailure = null;
+        try (ObservationSpan span = startClientSpan(card, request); var scope = span.makeCurrent()) {
+            try {
+                EventKind accepted = transport.sendMessage(request, callContext);
+                span.attributes(Map.of("response", A2AObservationAttributes.response(accepted)));
+                if (!(accepted instanceof Task task) || task.status() == null
+                        || task.status().state() == TaskState.TASK_STATE_FAILED
+                        || task.status().state() == TaskState.TASK_STATE_REJECTED) {
+                    throw new IOException("Diagnosis task was not accepted");
+                }
+                acceptedTask = task;
+                span.ok();
+            } catch (Exception error) {
+                pending.cancel(false);
+                requestFailure = error;
+                span.attributes(Map.of("error.type", error.getClass().getSimpleName()));
+                span.error(error);
+                throw error;
+            }
+        } finally {
+            observe.metric("gen_ai.client.operation.duration", (System.nanoTime() - start) / 1_000_000_000.0,
+                    metricAttributes("SendMessage", requestFailure));
+        }
+        DiagnosisCallbacks.Result result = pending.get(timeoutMillis, TimeUnit.MILLISECONDS);
+        if (!java.util.Objects.equals(acceptedTask.id(), result.a2aTaskId())
+                || !java.util.Objects.equals(acceptedTask.contextId(), result.a2aContextId())) {
+            throw new IOException("Diagnosis callback did not match the accepted A2A task");
+        }
+        observe.logRecord("demo.task", net.openan.observability.LogSeverity.INFO,
+                "Diagnosis webhook received", Map.of("run_id", runId, "task_id", taskId,
+                        "agent", "WAIMO Complaint Agent", "skill", "diagnosis-webhook",
+                        "status", result.success() ? "completed" : "failed", "simulation", "true"), null, null, null);
+        if (!result.success()) throw new IOException("Diagnosis failed");
+        if (result.summary() == null || result.summary().isBlank()) throw new IOException("Diagnosis result is missing");
+        Map<String, Object> restorationMetadata = new LinkedHashMap<>(metadata);
+        restorationMetadata.put("demo.skill", "Leased-Line Complaint Restoration");
+        restorationMetadata.put("demo.task_id", UUID.randomUUID().toString());
+        restorationMetadata.put("demo.diagnosis_summary", result.summary());
+        ComplaintTaskSemantics.applyRestoration(restorationMetadata);
+        var old = params.message();
+        var message = org.a2aproject.sdk.spec.Message.builder().messageId(UUID.randomUUID().toString())
+                .role(old.role()).parts(old.parts()).metadata(restorationMetadata).extensions(old.extensions())
+                .contextId(old.contextId()).build();
+        return sendRestorationStream(transport, httpClient, card,
+                new MessageSendParams(message, null, params.metadata(), params.tenant()), callContext, sink);
+    }
+
+    private Iterable<ClientEvent> sendRestorationStream(RestTransport transport, UrlConnectionA2AHttpClient httpClient, AgentCard agentCard,
+            MessageSendParams params, ClientCallContext callContext, Consumer<ClientEvent> eventSink)
+            throws Exception {
+        Map<String, Object> attributes = new LinkedHashMap<>(A2AObservationAttributes.outbound(agentCard, params));
+        attributes.put("operation.name", "SendStreamingMessage");
+        addExtensionAttributes(attributes, params.message().metadata());
+        List<ClientEvent> events = java.util.Collections.synchronizedList(new ArrayList<>());
+        CountDownLatch completed = new CountDownLatch(1);
+        CountDownLatch streamClosed = new CountDownLatch(1);
+        httpClient.streamClosed = streamClosed;
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        java.util.concurrent.atomic.AtomicBoolean terminal = new java.util.concurrent.atomic.AtomicBoolean();
+        httpClient.onStreamClosed = () -> {
+            if (!terminal.get()) {
+                failure.compareAndSet(null, new IOException("A2A stream closed before a terminal event"));
+                completed.countDown();
+            }
+        };
+        long started = System.nanoTime();
+        try (ObservationSpan span = observe.trace("SendStreamingMessage", SignalKind.CLIENT, attributes);
+             var scope = span.makeCurrent()) {
+          try {
+            transport.sendMessageStreaming(params, update -> {
+                try {
+                    ClientEvent event = toClientEvent((EventKind) update);
+                    try (ObservationSpan item = observe.trace("SendStreamingMessage-event", SignalKind.CLIENT,
+                            A2AObservationAttributes.streamingEvent(agentCard, params, (EventKind) update), span)) {
+                        events.add(event);
+                        if (update instanceof TaskArtifactUpdateEvent artifact && artifact.artifact() != null) {
+                            String stage = artifact.artifact().name();
+                            if ("restoration-plan".equals(stage) || "restoration-result".equals(stage)) {
+                                try (var eventScope = span.makeCurrent()) {
+                                    observe.logRecord("demo.task", net.openan.observability.LogSeverity.INFO,
+                                            "Restoration stream event received: " + stage,
+                                            Map.of("run_id", String.valueOf(params.message().metadata().get("demo.run_id")),
+                                                    "agent", "WAIMO Complaint Agent", "skill", stage,
+                                                    "status", "received", "simulation", "true"), null, null, null);
+                                }
+                            }
+                        }
+                        if (eventSink != null) eventSink.accept(event);
+                        item.ok();
+                    }
+                    if (isTerminal(event)) { terminal.set(true); completed.countDown(); }
+                } catch (Exception error) {
+                    failure.set(error);
+                    completed.countDown();
+                }
+            }, error -> { failure.set(error); completed.countDown(); }, callContext);
+            if (!completed.await(timeoutMillis, TimeUnit.MILLISECONDS)) throw new IOException("A2A stream timed out");
+            if (!streamClosed.await(timeoutMillis, TimeUnit.MILLISECONDS)) throw new IOException("A2A stream did not close");
+            if (failure.get() != null) throw new IOException("A2A stream failed", failure.get());
+            String terminalState = terminalState(events);
+            span.attributes(Map.of("response", A2AObservationAttributes.responseTaskState(terminalState, true)));
+            try (ObservationSpan end = observe.trace("SendStreamingMessage-end", SignalKind.CLIENT,
+                    Map.of("task.status.state", terminalState), span)) {
+                end.ok();
+            }
+            span.ok();
+            return events;
+          } catch (Exception error) {
+            span.attributes(Map.of("error.type", error.getClass().getSimpleName(),
+                    "response", A2AObservationAttributes.responseTaskState("failed", false)));
+            span.error(error);
+            try (ObservationSpan end = observe.trace("SendStreamingMessage-end", SignalKind.CLIENT,
+                    Map.of("error.type", error.getClass().getSimpleName(), "task.status.state", "failed"), span)) {
+                end.error(error);
+            }
+            throw error;
+          }
+        } finally {
+            double elapsed = (System.nanoTime() - started) / 1_000_000_000.0;
+            Throwable streamFailure = failure.get();
+            observe.metric("gen_ai.client.operation.duration", elapsed,
+                    metricAttributes("SendStreamingMessage", streamFailure));
+            observe.metric("gen_ai.agent.a2a.streaming.duration", elapsed,
+                    metricAttributes("SendStreamingMessage", streamFailure));
         }
     }
 
@@ -195,7 +365,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         }
         if ("authorization-t".equals(extension)) {
             attributes.put("authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
-            attributes.put("authorization.policy.operation.type", "modify");
+            attributes.put("authorization.policy.operation.type", "add");
             return;
         }
         if ("notification-t".equals(extension)) {
@@ -232,10 +402,14 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             return new MessageEvent(message);
         }
         if (event instanceof TaskStatusUpdateEvent statusUpdate) {
-            return new TaskUpdateEvent(null, statusUpdate);
+            Task snapshot = Task.builder().id(statusUpdate.taskId()).contextId(statusUpdate.contextId())
+                    .status(statusUpdate.status()).build();
+            return new TaskUpdateEvent(snapshot, statusUpdate);
         }
         if (event instanceof TaskArtifactUpdateEvent artifactUpdate) {
-            return new TaskUpdateEvent(null, artifactUpdate);
+            Task snapshot = Task.builder().id(artifactUpdate.taskId()).contextId(artifactUpdate.contextId())
+                    .status(new org.a2aproject.sdk.spec.TaskStatus(TaskState.TASK_STATE_WORKING)).build();
+            return new TaskUpdateEvent(snapshot, artifactUpdate);
         }
         throw new IOException("Unsupported A2A response event: " + event);
     }
@@ -260,8 +434,41 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                 || state == TaskState.TASK_STATE_AUTH_REQUIRED;
     }
 
+    private static String terminalState(List<ClientEvent> events) {
+        for (int index = events.size() - 1; index >= 0; index--) {
+            ClientEvent event = events.get(index);
+            TaskState state = null;
+            if (event instanceof TaskEvent taskEvent && taskEvent.getTask().status() != null) {
+                state = taskEvent.getTask().status().state();
+            } else if (event instanceof TaskUpdateEvent update
+                    && update.getUpdateEvent() instanceof TaskStatusUpdateEvent statusUpdate
+                    && statusUpdate.status() != null) {
+                state = statusUpdate.status().state();
+            }
+            if (state != null) {
+                String value = state.name();
+                return value.startsWith("TASK_STATE_")
+                        ? value.substring("TASK_STATE_".length()).toLowerCase(java.util.Locale.ROOT)
+                        : value.toLowerCase(java.util.Locale.ROOT);
+            }
+        }
+        return "completed";
+    }
+
+    private static Map<String, Object> metricAttributes(String operationName, Throwable failure) {
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("operation.name", operationName);
+        attributes.put("gen_ai.system", "a2a");
+        if (failure != null) {
+            attributes.put("error.type", failure.getClass().getSimpleName());
+        }
+        return attributes;
+    }
+
     private static final class UrlConnectionA2AHttpClient implements A2AHttpClient {
         private final int timeoutMillis;
+        private volatile CountDownLatch streamClosed;
+        private volatile Runnable onStreamClosed;
 
         private UrlConnectionA2AHttpClient(int timeoutMillis) {
             this.timeoutMillis = timeoutMillis;
@@ -381,7 +588,8 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                     Consumer<ServerSentEvent> eventConsumer,
                     Consumer<Throwable> errorConsumer,
                     Runnable completed) {
-                return CompletableFuture.runAsync(() -> {
+                io.opentelemetry.context.Context current = io.opentelemetry.context.Context.current();
+                return CompletableFuture.runAsync(current.wrap(() -> {
                     try {
                         if (url == null || url.isBlank()) {
                             throw new IOException("A2A HTTP URL is missing");
@@ -413,7 +621,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                                 if (line.isEmpty()) {
                                     if (data.length() > 0 && eventConsumer != null) {
                                         eventConsumer.accept(new ServerSentEvent(
-                                                data.toString(), eventType, eventId, retry));
+                                                data.toString(), eventType == null ? ServerSentEvent.DEFAULT_EVENT_TYPE : eventType, eventId, retry));
                                     }
                                     eventType = null;
                                     eventId = null;
@@ -438,12 +646,16 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                         if (completed != null) {
                             completed.run();
                         }
+                        if (onStreamClosed != null) onStreamClosed.run();
+                        if (streamClosed != null) streamClosed.countDown();
                     } catch (Throwable failure) {
                         if (errorConsumer != null) {
                             errorConsumer.accept(failure);
                         }
+                        if (onStreamClosed != null) onStreamClosed.run();
+                        if (streamClosed != null) streamClosed.countDown();
                     }
-                });
+                }));
             }
         }
 

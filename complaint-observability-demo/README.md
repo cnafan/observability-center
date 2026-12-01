@@ -71,7 +71,9 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 当前已用 `wsl-storage-success-20261126` 和 `wsl-storage-denied-20261126` 完成两条路径的存储验收；两次均查到 Metric、Trace、Log，原始查询保存在对应的 `.storage.json` 文件中。
 
-四进程模式中，West 在诊断期间通过 A2A `SendMessage` 向 Transport 请求缺失的 CVLAN 和子接口；Transport 返回模拟数据，West 检查回复后继续诊断。Transport 在本地完成 PSOP 上报子步骤，并通过 A2A 向 WAIMO 发送根因、方案、结果和 SLA 通知。授权校验和授权请求通过 `SendMessage` 发往选定的 OMC。存储验收检查协商和通知消息的跨进程父子关系以及授权阶段；当前没有真实流式通信。
+四进程模式中，WAIMO 通过 `SendMessage` 下发诊断任务并接收任务已受理的响应；Transport 运行诊断阶段，使用预配置的 WAIMO webhook 推送模拟诊断结果。WAIMO 收到成功回调后使用 `SendStreamingMessage` 下发抢通任务，Transport 在实际 SSE 流中依次返回抢通方案和抢通结果。回调地址默认是 WAIMO 的 `demo.waimo.url` 加 `/callbacks/diagnosis`，可通过 Transport 进程的 `demo.diagnosis.webhook` 属性预配置；订阅过程不属于此 Demo 工作流。West 在诊断期间仍通过 `SendMessage` 与 Transport 协商缺失信息，授权请求通过 `SendMessage` 发往选定的 OMC。模拟 SLA 验证结果仍通过 Notification-T 消息上报。
+
+流式 `-event`、`-end` 信号由 SDK 以独立 Trace 和 Span Link 关联流调用；在 Jaeger 中可按相应操作名查找并查看 Links。诊断和抢通的业务内容为模拟数据。接收 webhook 的地址只用于本地演示，跨环境使用需要配置实际可达的地址和认证。
 
 四个独立 JVM 的演示入口：
 

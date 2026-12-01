@@ -44,6 +44,17 @@ import org.a2aproject.sdk.spec.TextPart;
 
 /** Routes workflow messages to deterministic MockAgent roles and records their execution. */
 final class MockAgentRouter {
+    void startRestorationStream(String runId, org.a2aproject.sdk.server.tasks.AgentEmitter emitter) {
+        RestorationStreams.register(runId, emitter, observe);
+    }
+    void sendDiagnosisCallback(Map<String, Object> metadata, SendMessageResult result) throws java.io.IOException {
+        String base = System.getProperty("demo.waimo.url", "http://127.0.0.1:9104");
+        String url = System.getProperty("demo.diagnosis.webhook", base + "/callbacks/diagnosis");
+        new DiagnosisWebhookSender(java.net.URI.create(url), observe).send(new DiagnosisCallbacks.Result(
+                String.valueOf(metadata.get("demo.run_id")), String.valueOf(metadata.get("demo.task_id")),
+                result.getFailureCode() == null, result.getText() == null ? "" : result.getText(),
+                String.valueOf(metadata.get("demo.a2a_task_id")), String.valueOf(metadata.get("demo.a2a_context_id"))));
+    }
     private final String caseName;
     private final Observability observe;
     private final TaskTCodec taskT;
@@ -110,6 +121,7 @@ final class MockAgentRouter {
         SendMessageResult result =
             dispatchOnServer(
                 agentName, content, step, skill, runId, started, metadata, attributes, server);
+        client.attributes(Map.of("response", A2AObservationAttributes.response(result)));
         if (result.getFailureCode() == null) client.ok();
         else client.error();
         return result;
@@ -126,9 +138,24 @@ final class MockAgentRouter {
     long started = System.nanoTime();
     Map<String, Object> attributes = new LinkedHashMap<>(taskAttributes(agentName, metadata));
     attributes.putAll(protocolAttributes);
-    try (ObservationSpan server = observe.trace("SendMessage", SignalKind.SERVER, attributes)) {
-      return dispatchOnServer(
+    String operation = "Leased-Line Complaint Restoration".equals(skill) ? "SendStreamingMessage" : "SendMessage";
+    attributes.put("operation.name", operation);
+    try (ObservationSpan server = observe.trace(operation, SignalKind.SERVER, attributes)) {
+      if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server, attributes);
+      SendMessageResult result = dispatchOnServer(
           agentName, content, step, skill, runId, started, metadata, attributes, server);
+      if ("Transport Complaint Agent".equals(agentName) && "Leased-Line Complaint Diagnosis".equals(skill)) {
+        try (var scope = server.makeCurrent()) {
+          try {
+            sendDiagnosisCallback(metadata, result);
+          } catch (java.io.IOException error) {
+            server.error(error);
+            return SendMessageResult.builder().taskState("TASK_STATE_FAILED")
+                    .failureCode("diagnosis.webhook_failed").failureMessage("Diagnosis callback delivery failed").build();
+          }
+        }
+      }
+      return result;
     }
   }
 
@@ -161,7 +188,9 @@ final class MockAgentRouter {
             Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
                 "status", "failed", "error_code", "taskt.invalid", "simulation", "true"), null, null, null);
       }
-                    return failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
+      SendMessageResult rejected = failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
+      server.attributes(Map.of("response", A2AObservationAttributes.response(rejected)));
+      return rejected;
                 }
                 SendMessageResult result;
                 try (var scope = server.makeCurrent()) {
@@ -169,8 +198,9 @@ final class MockAgentRouter {
                             Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
                                     "status", "started", "simulation", "true"), null, null, null);
                     sleep(10L + Math.floorMod(java.util.Objects.hash(runId, agentName, skill), 41));
-                    result = process(agentName, step, skill, prompt, runId, server, attributes, started, content);
+                    result = processWithRemoteSubstep(agentName, step, skill, prompt, runId, server, attributes, started, content);
                 }
+                server.attributes(Map.of("response", A2AObservationAttributes.response(result)));
                 if (result.getFailureCode() == null) {
                     server.ok();
                 } else {
@@ -211,7 +241,10 @@ final class MockAgentRouter {
                 }
                 boolean success = result.getFailureCode() == null;
                 String taskStatus = success ? "completed" : "failed";
-                Map<String, Object> taskMetric = Map.of("task.type", skill, "task.object", step, "task.status", taskStatus);
+                Map<String, Object> taskMetric = Map.of(
+                        "task.type", ComplaintTaskSemantics.taskType(metadata),
+                        "task.object", ComplaintTaskSemantics.taskObject(metadata),
+                        "task.status", taskStatus);
                 if (isTaskT(metadata)) {
                     observe.metric("task.duration", (System.nanoTime() - started) / 1_000_000.0, taskMetric);
                     observe.metric("task.count", 1, taskMetric);
@@ -221,7 +254,7 @@ final class MockAgentRouter {
                 observe.metric("substep.count", 1, substepMetric);
                 if (skill.equals("Network Operation Authorization") || skill.equals("Network Operation Authorization Request")) {
                     String authorizationResult = success ? "allowed" : "authorization.denied".equals(result.getFailureCode()) ? "denied" : "error";
-                    Map<String, Object> authMetric = Map.of("authorization.policy.operation.type", "modify", "authorization.result", authorizationResult);
+                    Map<String, Object> authMetric = Map.of("authorization.policy.operation.type", "add", "authorization.result", authorizationResult);
                     if (skill.equals("Network Operation Authorization")) {
                         observe.metric("authorization.preauthorize.count", 1, authMetric);
                         observe.metric("authorization.preauthorize.duration", (System.nanoTime() - started) / 1_000_000.0, authMetric);
@@ -263,7 +296,7 @@ final class MockAgentRouter {
       case "authorization-t" -> {
         attributes.put(
             "authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
-        attributes.put("authorization.policy.operation.type", "modify");
+        attributes.put("authorization.policy.operation.type", "add");
       }
       case "notification-t" -> {
         attributes.put("notification.topic", notificationTopic(skill));
@@ -300,12 +333,20 @@ final class MockAgentRouter {
       if ("diagnosis-failed".equals(caseName)) {
         return failure(agentName, step, skill, runId, started, "diagnosis.unavailable", "Simulated West network diagnostics unavailable after information exchange");
       }
+      return success(agentName, "模拟诊断：A端专线路径拥塞，建议调整承载路径", step, skill, runId, started);
+    }
+    if ("East-GD NETSpirit".equals(agentName) && "双侧根因定位".equals(step)) {
+      return success(agentName, "模拟诊断：Z端未发现异常", step, skill, runId, started);
     }
     if (transportWorkflow != null
         && agentName.equals("Transport Complaint Agent")
                 && skill.equals("Leased-Line Complaint Diagnosis")) {
-            return transportWorkflow.execute(content);
+            return transportWorkflow.execute(content, LayeredTransportWorkflow.Phase.DIAGNOSIS);
         }
+    if (transportWorkflow != null && agentName.equals("Transport Complaint Agent")
+            && skill.equals("Leased-Line Complaint Restoration")) {
+        return transportWorkflow.execute(content, LayeredTransportWorkflow.Phase.RESTORATION);
+    }
     if ("authorization-denied".equals(caseName)
         && skill.equals("Network Operation Authorization Request")) {
       return failure(
@@ -357,6 +398,49 @@ final class MockAgentRouter {
         return success(agentName, "MockAgent completed " + skill, step, skill, runId, started);
     }
 
+    private SendMessageResult processWithRemoteSubstep(
+            String agentName,
+            String step,
+            String skill,
+            String prompt,
+            String runId,
+            ObservationSpan parent,
+            Map<String, Object> attributes,
+            long started,
+            MessageContent content) {
+        if (!isRemoteProcessingAgent(agentName)) {
+            return process(agentName, step, skill, prompt, runId, parent, attributes, started, content);
+        }
+        Map<String, Object> substepAttributes = new LinkedHashMap<>();
+        substepAttributes.put("gen_ai.agent.name", agentName);
+        substepAttributes.put("substep.name", skill);
+        substepAttributes.put("substep.status", "running");
+        try (ObservationSpan substep = observe.trace("substep." + substepSegment(skill), SignalKind.INTERNAL,
+                substepAttributes, parent)) {
+            observe.log("substep", LogSeverity.INFO, "Remote agent substep started: " + skill,
+                    Map.of("gen_ai.agent.name", agentName, "substep.name", skill, "substep.status", "running"), substep);
+            SendMessageResult result = process(agentName, step, skill, prompt, runId, substep, attributes, started, content);
+            boolean success = result.getFailureCode() == null;
+            substep.attributes(Map.of("substep.status", success ? "completed" : "failed"));
+            observe.log("substep", success ? LogSeverity.INFO : LogSeverity.ERROR,
+                    success ? "Remote agent substep completed: " + skill : result.getFailureMessage(),
+                    Map.of("gen_ai.agent.name", agentName, "substep.name", skill,
+                            "substep.status", success ? "completed" : "failed"), substep);
+            if (success) substep.ok(); else substep.error();
+            return result;
+        }
+    }
+
+    private static boolean isRemoteProcessingAgent(String agentName) {
+        return "West-GD NETSpirit".equals(agentName) || "East-GD NETSpirit".equals(agentName)
+                || "Selected OMC Agent".equals(agentName);
+    }
+
+    private static String substepSegment(String value) {
+        return value.toLowerCase(java.util.Locale.ROOT).replaceAll("[^a-z0-9]+", "-")
+                .replaceAll("(^-+|-+$)", "");
+    }
+
     private SendMessageResult requestMissingInformation(String runId, ObservationSpan parent) {
         Map<String, Object> payload = taskT.startInformationNegotiation(
                 "A端诊断缺少cvlan和子接口信息，请补充。", Map.of("site", "A", "issue", "missing-cvlan"));
@@ -373,6 +457,7 @@ final class MockAgentRouter {
         metadata.put("demo.negotiation.round", 1);
         metadata.put("demo.negotiation.performative", "propose");
         metadata.put("demo.negotiation.result", "in-progress");
+        metadata.put("demo.negotiation.max_rounds", 3);
         metadata.put("demo.negotiation.payload", payload);
         if (traceParents != null) traceParents.register(taskId, parent);
         Map<String, Object> proposal = new LinkedHashMap<>();
@@ -390,11 +475,21 @@ final class MockAgentRouter {
             Map<String, Object> accepted = new LinkedHashMap<>(proposal);
             accepted.put("negotiation.round", 1L);
             accepted.put("negotiation.total_rounds", 1L);
+            accepted.put("negotiation.max_rounds", 3L);
             accepted.put("negotiation.performative", "accept");
-            accepted.put("negotiation.result", "agreed");
+            accepted.put("negotiation.result", "accepted");
             observe.log("message", LogSeverity.INFO, "West received diagnosis details: " + result.getText(), accepted, parent);
-            observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "agreed"));
-            observe.metric("negotiation.count", 1, Map.of("negotiation.result", "agreed"));
+            observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "accepted"));
+            observe.metric("negotiation.count", 1, Map.of("negotiation.result", "accepted"));
+        } else {
+            Map<String, Object> rejected = new LinkedHashMap<>(proposal);
+            rejected.put("negotiation.total_rounds", 1L);
+            rejected.put("negotiation.max_rounds", 3L);
+            rejected.put("negotiation.performative", "reject");
+            rejected.put("negotiation.result", "rejected");
+            observe.log("message", LogSeverity.WARN, "West rejected incomplete diagnosis details", rejected, parent);
+            observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "rejected"));
+            observe.metric("negotiation.count", 1, Map.of("negotiation.result", "rejected"));
         }
         return result == null ? SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("negotiation.empty").failureMessage("Transport returned no negotiation response").build() : result;
     }
@@ -581,6 +676,7 @@ final class MockAgentRouter {
         metadata.put("demo.skill", skill);
         metadata.put("demo.operation", operation);
         metadata.put("demo.agent", agentName);
+        ComplaintTaskSemantics.apply(metadata, agentName, skill);
     MessageContent content =
         new MessageContent(
                 List.of(new TextPart(encoded.promptText())), metadata, Set.of(encoded.extensionUri()));

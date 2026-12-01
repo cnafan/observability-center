@@ -60,6 +60,7 @@ final class ComplaintControlPoint implements ControlPoint {
             metadata.put("demo.skill", request.getSkill());
             metadata.put("demo.agent", request.getAgentName());
             metadata.put("demo.extension.name", extensionName(request.getSkill()));
+            ComplaintTaskSemantics.apply(metadata, request.getAgentName(), request.getSkill());
             return new MessageContent(
                     List.of(new TextPart(encoded.promptText())),
                     metadata,
