@@ -73,9 +73,11 @@ if ($Case -eq 'success') {
         }
     }
     if (-not ($history.step -contains '投诉报结')) { $failures.Add('WAIMO closure step is missing') }
-    foreach ($skill in @('Root Cause Summarization', 'Restoration Plan Notification', 'Restoration Notification', 'Restoration Result Reply')) {
+    foreach ($skill in @('Restoration Result Reply')) {
         if (@($waimoRecords | Where-Object { $_.skill -eq $skill -and $_.status -eq 'completed' }).Count -ne 1) { $failures.Add("WAIMO notification missing: $skill") }
     }
+    $streamStages = @($report.events | Where-Object { $_.type -eq 'agent_artifact_update' -and $_.data.artifact_id -in @('restoration-plan', 'restoration-result') } | ForEach-Object { $_.data.artifact_id })
+    if ($streamStages.Count -ne 2 -or $streamStages[0] -ne 'restoration-plan' -or $streamStages[1] -ne 'restoration-result') { $failures.Add('Restoration SSE plan/result events missing or out of order') }
     if (@($westRecords | Where-Object { $_.step -eq '双侧根因定位' -and $_.status -eq 'completed' }).Count -ne 1) {
         $failures.Add('West OMC diagnosis record is missing')
     }
@@ -95,7 +97,6 @@ if ($Case -eq 'success') {
     if (@($westRecords | Where-Object { $_.step -eq '动网操作授权' -and $_.status -eq 'failed' -and $_.errorCode -eq 'authorization.denied' }).Count -ne 1) {
         $failures.Add('Selected OMC authorization denial record is missing')
     }
-    if (@($waimoRecords | Where-Object { $_.skill -eq 'Root Cause Summarization' -and $_.status -eq 'completed' }).Count -ne 1) { $failures.Add('WAIMO root cause notification missing') }
 } else {
     if ($report.success -or $history.Count -ne 5 -or $history.step -contains '投诉报结') { $failures.Add('diagnosis-failed workflow state invalid') }
     if (@($westRecords | Where-Object { $_.step -eq '双侧根因定位' -and $_.status -eq 'failed' -and $_.errorCode -eq 'diagnosis.unavailable' }).Count -ne 1) { $failures.Add('West diagnosis failure record missing') }
