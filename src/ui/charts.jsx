@@ -74,6 +74,53 @@ export function PromLegend({ line }) {
     );
 }
 
+/** 分解竖向柱状图：rows = [{ label, avg, count }]，横轴为分解维度值，纵轴为 avg。 */
+
+export function MetricColumns({ rows, unit }) {
+    if (!rows || !rows.length) return null;
+    const w = 440;
+    const h = 150;
+    const padL = 46;
+    const padR = 10;
+    const padT = 14;
+    const padB = 36;
+    const max = Math.max(...rows.map((r) => r.avg), 0.0001);
+    const slot = (w - padL - padR) / rows.length;
+    const barW = Math.min(slot * 0.55, 46);
+    const Y = (v) => padT + (1 - v / max) * (h - padT - padB);
+    return (
+        <div className="obs-prom-histwrap">
+            <svg viewBox={`0 0 ${w} ${h}`} className="obs-chart-svg obs-prom-chartsvg" role="img" aria-label="breakdown columns">
+                {[0.25, 0.5, 0.75, 1].map((f, i) => {
+                    const v = max * f;
+                    return (
+                        <g key={i}>
+                            <line x1={padL} y1={Y(v)} x2={w - padR} y2={Y(v)} stroke="rgba(127, 127, 127, 0.18)" strokeWidth="1" />
+                            <text x={padL - 6} y={Y(v) + 3} textAnchor="end" className="obs-chart-ylabel">{fmtChartNum(v, unit)}</text>
+                        </g>
+                    );
+                })}
+                <line x1={padL} y1={Y(0)} x2={w - padR} y2={Y(0)} stroke="rgba(127, 127, 127, 0.4)" strokeWidth="1" />
+                {rows.map((r, i) => {
+                    const cx = padL + slot * i + slot / 2;
+                    const y = Y(r.avg);
+                    const label = String(r.label);
+                    return (
+                        <g key={`${r.label}-${i}`}>
+                            <rect x={cx - barW / 2} y={y} width={barW} height={Math.max(Y(0) - y, 1.5)} rx="3" fill="#2563eb" opacity="0.85" />
+                            <text x={cx} y={y - 5} textAnchor="middle" className="obs-chart-barlabel">{fmtChartNum(r.avg, unit)}</text>
+                            <text x={cx} y={h - 22} textAnchor="middle" className="obs-chart-xlabel">
+                                {label.length > 14 ? `${label.slice(0, 13)}…` : label}
+                            </text>
+                            <text x={cx} y={h - 8} textAnchor="middle" className="obs-chart-xlabel">{r.count} 次</text>
+                        </g>
+                    );
+                })}
+            </svg>
+        </div>
+    );
+}
+
 /** 直方图（le 桶柱状，系统蓝；绘图区与折线图同边界，X 轴对齐）。 */
 
 export function PromHistogram({ hist }) {
@@ -89,6 +136,8 @@ export function PromHistogram({ hist }) {
     const slot = (w - padL - padR) / n;
     const barW = Math.min(slot * 0.62, 44);
     const prevLe = buckets.length >= 2 ? buckets[n - 2].le : null;
+    // 桶多时抽稀横轴标签（每 labelEvery 个标一个，最后一个必标），避免 16 个 le 标签互相重叠
+    const labelEvery = n > 10 ? Math.ceil(n / 8) : 1;
     return (
         <div className="obs-prom-histwrap">
             <svg viewBox={`0 0 ${w} ${h}`} className="obs-chart-svg obs-prom-chartsvg" role="img" aria-label={hist.label}>
@@ -96,13 +145,16 @@ export function PromHistogram({ hist }) {
                     const bh = (b.count / max) * (h - padT - padB);
                     const x = padL + slot * i + (slot - barW) / 2;
                     const y = h - padB - bh;
+                    const showLabel = i % labelEvery === 0 || i === n - 1;
                     return (
                         <g key={i}>
                             {bh > 0 && <rect x={x} y={y} width={barW} height={bh} rx="3" fill="#2563eb" opacity="0.85" />}
-                            <text x={x + barW / 2} y={y - 5} textAnchor="middle" className="obs-chart-barlabel">{b.count}</text>
-                            <text x={x + barW / 2} y={h - 8} textAnchor="middle" className="obs-chart-xlabel">
-                                {b.inf ? `>${prevLe != null ? fmtChartNum(prevLe, hist.unit) : '∞'}` : `≤${fmtChartNum(b.le, hist.unit)}`}
-                            </text>
+                            {bh > 0 && <text x={x + barW / 2} y={y - 5} textAnchor="middle" className="obs-chart-barlabel">{b.count}</text>}
+                            {showLabel && (
+                                <text x={x + barW / 2} y={h - 8} textAnchor="middle" className="obs-chart-xlabel">
+                                    {b.inf ? `>${prevLe != null ? fmtChartNum(prevLe, hist.unit) : '∞'}` : `≤${fmtChartNum(b.le, hist.unit)}`}
+                                </text>
+                            )}
                         </g>
                     );
                 })}

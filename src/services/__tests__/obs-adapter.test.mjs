@@ -39,32 +39,50 @@ const KINDS = ['INTERNAL', 'SERVER', 'CLIENT', 'PRODUCER', 'CONSUMER'];
 check('flattenSpans: numeric kind -> name', spans.every((s) => KINDS.includes(s.kind)), JSON.stringify([...new Set(spans.map((s) => s.kind))]));
 check('flattenSpans: attributes decoded to plain object', spans.every((s) => typeof s.tags === 'object' && !Array.isArray(s.tags)));
 
+// 路径一：真实 parentSpanId（fixture 自带 32/33）——权威父子关系
 const root = buildSpanTreeFromFlat(spans, spans[0].startNs);
-const wfRoots = spans.filter((s) => s._isWorkflowRoot);
-check('tree: 3 workflow spans = outer orchestration + inner PSOP (same service) + delegated transport', wfRoots.length === 3, `${wfRoots.length}`);
+check('tree(real): root holds a single workflow root', root.children.length === 1 && root.children[0].operationName === 'a2at.workflow', JSON.stringify(root.children.map((c) => c.operationName)));
+const wfRootsReal = spans.filter((s) => s.operationName === 'a2at.workflow');
+check('tree(real): 3 workflow spans all parented', wfRootsReal.every((s) => s.parentSpanID), JSON.stringify(wfRootsReal.map((s) => s.parentSpanID)));
+const childLinksReal = spans.map((s) => (s.children || []).length).reduce((a, b) => a + b, 0);
+check('tree(real): child links consistent (each span parented exactly once)', childLinksReal === spans.length - 1, `${childLinksReal} vs ${spans.length - 1}`);
+
+// 路径二：启发式兜底（剥离 parentSpanId，由名称/时间推断；mock 时代语义回归）
+const spansHeur = spans.map((s) => {
+    const c = { ...s };
+    delete c.parentSpanId;
+    delete c.parentSpanID;
+    delete c.children;
+    delete c._isWorkflowRoot;
+    delete c._step;
+    return c;
+});
+buildSpanTreeFromFlat(spansHeur, spansHeur[0].startNs);
+const wfRoots = spansHeur.filter((s) => s._isWorkflowRoot);
+check('tree(heuristic): 3 workflow spans = outer orchestration + inner PSOP (same service) + delegated transport', wfRoots.length === 3, `${wfRoots.length}`);
 const byService = {};
 for (const w of wfRoots) (byService[w.service] = byService[w.service] || []).push(w);
-check('tree: complaint-waimo has 2 nested workflows, transport has 1', (byService['complaint-waimo'] || []).length === 2 && (byService['complaint-transport'] || []).length === 1, JSON.stringify(Object.fromEntries(Object.entries(byService).map(([k, v]) => [k, v.length]))));
+check('tree(heuristic): complaint-waimo has 2 nested workflows, transport has 1', (byService['complaint-waimo'] || []).length === 2 && (byService['complaint-transport'] || []).length === 1, JSON.stringify(Object.fromEntries(Object.entries(byService).map(([k, v]) => [k, v.length]))));
 const outer = byService['complaint-waimo'].sort((a, b) => (b.endNs - b.startNs) - (a.endNs - a.startNs))[0];
 const inner = byService['complaint-waimo'].find((w) => w !== outer);
 const delegated = byService['complaint-transport'][0];
-check('tree: outer orchestration is the trace root child', outer.parentSpanID === '__root__');
-check('tree: outer status=running, inner status=completed (distinct workflow.id)', outer.tags['gen_ai.agent.a2at.workflow.status'] === 'running' && inner.tags['gen_ai.agent.a2at.workflow.status'] === 'completed' && outer._workflowId !== inner._workflowId);
-check('tree: inner PSOP workflow nested INSIDE outer (time-contained)', inner.parentSpanID === outer.spanID);
+check('tree(heuristic): outer orchestration is the trace root child', outer.parentSpanID === '__root__');
+check('tree(heuristic): outer status=running, inner status=completed (distinct workflow.id)', outer.tags['gen_ai.agent.a2at.workflow.status'] === 'running' && inner.tags['gen_ai.agent.a2at.workflow.status'] === 'completed' && outer._workflowId !== inner._workflowId);
+check('tree(heuristic): inner PSOP workflow nested INSIDE outer (time-contained)', inner.parentSpanID === outer.spanID);
 const mainSteps = inner.children.filter((c) => /^a2at\.step\./.test(c.operationName));
-check('tree: inner PSOP workflow directly holds exactly the PSOP steps', mainSteps.length === fx.detail.psop.steps.length, `${mainSteps.length} vs ${fx.detail.psop.steps.length}`);
-const delegating = spans.find((s) => s.spanID === delegated.parentSpanID);
-check('tree: delegated transport workflow is nested under a MAIN step', !!delegating && delegating.service === 'complaint-waimo' && /^a2at\.step\./.test(delegating.operationName), 'parent=' + JSON.stringify(delegating && delegating.operationName));
-check('tree: delegation happens at step5 (PSOP step owned by Transport agent)', delegating?._step === 'step5' && fx.detail.psop.steps[4].subtasks[0].agent === 'Transport Complaint Agent', `${delegating?._step} / ${fx.detail.psop.steps[4].subtasks[0].agent}`);
-check('tree: step5 time range fully contains the delegated workflow', delegating.startNs <= delegated.startNs && delegating.endNs >= delegated.endNs);
+check('tree(heuristic): inner PSOP workflow directly holds exactly the PSOP steps', mainSteps.length === fx.detail.psop.steps.length, `${mainSteps.length} vs ${fx.detail.psop.steps.length}`);
+const delegating = spansHeur.find((s) => s.spanID === delegated.parentSpanID);
+check('tree(heuristic): delegated transport workflow is nested under a MAIN step', !!delegating && delegating.service === 'complaint-waimo' && /^a2at\.step\./.test(delegating.operationName), 'parent=' + JSON.stringify(delegating && delegating.operationName));
+check('tree(heuristic): delegation happens at step5 (PSOP step owned by Transport agent)', delegating?._step === 'step5' && fx.detail.psop.steps[4].subtasks[0].agent === 'Transport Complaint Agent', `${delegating?._step} / ${fx.detail.psop.steps[4].subtasks[0].agent}`);
+check('tree(heuristic): step5 time range fully contains the delegated workflow', delegating.startNs <= delegated.startNs && delegating.endNs >= delegated.endNs);
 const delegatedSteps = delegated.children.filter((c) => /^a2at\.step\./.test(c.operationName));
-check('tree: delegated workflow holds its own steps (separate numbering)', delegatedSteps.length > 0 && delegatedSteps.every((s) => s.service === 'complaint-transport'), `${delegatedSteps.length}`);
-check('tree: every span has a parent (no orphans)', spans.every((s) => s.parentSpanID));
-check('tree: every SendMessage is under a step', spans.filter((s) => s.operationName === 'SendMessage').every((s) => /^a2at\.step\./.test(spans.find((p) => p.spanID === s.parentSpanID)?.operationName || '')));
-const childCounts = spans.map((s) => (s.children || []).length).reduce((a, b) => a + b, 0);
-check('tree: child links consistent with parent links (each span parented exactly once)', childCounts === spans.length - 1, `${childCounts} vs ${spans.length - 1}`);
-check('tree: acyclic (no span is its own ancestor)', spans.every((s) => !isAncestor(s, s)));
-function isAncestor(node, target) { let p = node; while (p) { const pp = spans.find((x) => x.spanID === p.parentSpanID); if (pp && pp.spanID === target.spanID && target.spanID !== node.spanID) return true; if (!pp || pp.spanID === '__root__') return false; p = pp; } return false; }
+check('tree(heuristic): delegated workflow holds its own steps (separate numbering)', delegatedSteps.length > 0 && delegatedSteps.every((s) => s.service === 'complaint-transport'), `${delegatedSteps.length}`);
+check('tree(heuristic): every span has a parent (no orphans)', spansHeur.every((s) => s.parentSpanID));
+check('tree(heuristic): every SendMessage is under a step', spansHeur.filter((s) => s.operationName === 'SendMessage').every((s) => /^a2at\.step\./.test(spansHeur.find((p) => p.spanID === s.parentSpanID)?.operationName || '')));
+const childCounts = spansHeur.map((s) => (s.children || []).length).reduce((a, b) => a + b, 0);
+check('tree(heuristic): child links consistent with parent links (each span parented exactly once)', childCounts === spansHeur.length - 1, `${childCounts} vs ${spansHeur.length - 1}`);
+check('tree(heuristic): acyclic (no span is its own ancestor)', spansHeur.every((s) => !isAncestor(spansHeur, s, s)));
+function isAncestor(spanList, node, target) { let p = node; while (p) { const pp = spanList.find((x) => x.spanID === p.parentSpanID); if (pp && pp.spanID === target.spanID && target.spanID !== node.spanID) return true; if (!pp || pp.spanID === '__root__') return false; p = pp; } return false; }
 
 /* ---------- task assembly ---------- */
 const task = buildTask(fx.detail, fx.trace, fx.logs, fx.metrics);
@@ -78,7 +96,8 @@ check('task: spans have startOffsetMs relative to first span', task.trace.spans[
 check('task: logs categorized, all carry spanID', task.logs.length === fx.logs.total && task.logs.every((l) => l.spanID), `${task.logs.length} vs ${fx.logs.total}`);
 const cats = {};
 for (const l of task.logs) cats[l.category] = (cats[l.category] || 0) + 1;
-check('task: log categories derived (has workflow)', (cats.workflow || 0) > 0, JSON.stringify(cats));
+// v2 语义：带 skill+agent 的记录是 Agent 执行日志（无论是否补了 step 属性），优先归 agent
+check('task: log categories derived (agent records win)', (cats.agent || 0) > 0, JSON.stringify(cats));
 check('task: log severity from severityNumber 9 -> INFO', task.logs.every((l) => l.severity === 'INFO'));
 check('task: log body extracted from stringValue', task.logs.every((l) => typeof l.body === 'string' && l.body.length > 0));
 check('task: sourceStatus captured', task._sourceStatus.trace === 'ready' && task._sourceStatus.log === 'ready' && task._sourceStatus.metric === 'ready');

@@ -4,28 +4,20 @@ import { AGENT_LABELS } from '../lib/constants';
 import { fmtMs } from '../lib/format';
 import { buildSpanTree } from '../lib/span';
 import { IdChip, KindBadge } from '../ui/common';
-import { LogRow } from '../ui/logs';
 
-export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
-    const logs = task.logs || [];
+export function SpanTree({ task, onSelectSpan, sel }) {
     const spans = task.trace?.spans || [];
     const total = Math.max(task.durationMs, 1);
-    const logsBySpan = new Map();
-    for (const l of logs) {
-        if (!l.spanID) continue;
-        if (!logsBySpan.has(l.spanID)) logsBySpan.set(l.spanID, []);
-        logsBySpan.get(l.spanID).push(l);
-    }
-    const [openSpans, setOpenSpans] = useState({});
+    const [treeOpen, setTreeOpen] = useState({});
     const { roots, children } = buildSpanTree(spans);
 
-    // 统计条：Span 总数 / 错误 Span / 协作智能体 + 一键收起/展开全部挂接日志
-    const logSpans = spans.filter((s) => (logsBySpan.get(s.spanID) || []).length > 0);
-    const allOpen = logSpans.length > 0 && logSpans.every((s) => openSpans[s.spanID] ?? true);
+    // 统计条：Span 总数 / 错误 Span / 协作智能体 + 父子树一键收起/展开
+    const parentSpans = spans.filter((s) => (children.get(s.spanID) || []).length > 0);
+    const allTreeOpen = parentSpans.every((s) => treeOpen[s.spanID] ?? true);
     const errCount = spans.filter((s) => s.status === 'error').length;
     const svcCount = new Set(spans.map((s) => s.service)).size;
-    const toggleAll = () => {
-        setOpenSpans(allOpen ? Object.fromEntries(logSpans.map((s) => [s.spanID, false])) : {});
+    const toggleAllTree = () => {
+        setTreeOpen(allTreeOpen ? Object.fromEntries(parentSpans.map((s) => [s.spanID, false])) : {});
     };
     const statsBar = (
         <div className="obs-chips obs-trace-stats">
@@ -41,14 +33,14 @@ export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
                 <span className="obs-chip-value">{svcCount}</span>
                 <span className="obs-chip-label">协作智能体</span>
             </div>
-            {logs.length > 0 && (
+            {parentSpans.length > 0 && (
                 <button
                     type="button"
                     className="obs-btn obs-trace-logtoggle"
-                    onClick={toggleAll}
-                    title={allOpen ? '一键收起所有 Span 挂接的日志' : '一键展开所有 Span 挂接的日志'}
+                    onClick={toggleAllTree}
+                    title={allTreeOpen ? '一键收起全部父子层级' : '一键展开全部父子层级'}
                 >
-                    {allOpen ? '全部收起日志' : '全部展开日志'}
+                    {allTreeOpen ? '全部收起树' : '全部展开树'}
                 </button>
             )}
         </div>
@@ -56,10 +48,9 @@ export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
 
     const renderRow = (s, depth) => {
         const kids = children.get(s.spanID) || [];
-        const logsFor = logsBySpan.get(s.spanID) || [];
         const tagKeys = Object.keys(s.tags || {});
-        // 关联日志默认展开（未手动切换过时 open=true）
-        const open = openSpans[s.spanID] ?? true;
+        // 父子层级默认展开（未手动切换过时 open=true）
+        const kidsOpen = treeOpen[s.spanID] ?? true;
         // 选中态：当前查看的 Span 行高亮
         const isSel = sel?.kind === 'span' && sel.spanRef === s;
         return (
@@ -74,6 +65,17 @@ export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
                 >
                 <div className="obs-tree-row-inner">
                     <div className="obs-tree-main" style={{ marginLeft: depth * 16 }}>
+                        {kids.length > 0 && (
+                            <button
+                                type="button"
+                                className="obs-btn obs-tree-treetoggle"
+                                onClick={(e) => { e.stopPropagation(); setTreeOpen((v) => ({ ...v, [s.spanID]: !kidsOpen })); }}
+                                title={kidsOpen ? '收起子层级' : `展开子层级（${kids.length}）`}
+                                aria-label={kidsOpen ? '收起子层级' : '展开子层级'}
+                            >
+                                {kidsOpen ? '▾' : '▸'} {kids.length}
+                            </button>
+                        )}
                         <KindBadge kind={s.kind} />
                         <span className="obs-tree-op">{s.operationName}</span>
                         <span className="obs-wf-service">{AGENT_LABELS[s.service] || s.service}</span>
@@ -102,27 +104,10 @@ export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
                                 属性 {tagKeys.length}
                             </button>
                         )}
-                        {logsFor.length > 0 && (
-                            <button
-                                type="button"
-                                className={`obs-btn obs-tree-logbtn ${open ? 'obs-tree-logbtn-open' : ''}`}
-                                onClick={(e) => { e.stopPropagation(); setOpenSpans((v) => ({ ...v, [s.spanID]: !open })); }}
-                                title={open ? '收起该 Span 挂接的日志' : '展开该 Span 挂接的日志'}
-                            >
-                                {open ? '收起日志' : '关联日志'} {logsFor.length}
-                            </button>
-                        )}
                     </div>
                 </div>
                 </div>
-                {open && logsFor.length > 0 && (
-                    <div className="obs-tree-logs" style={{ marginLeft: depth * 16 + 20 }}>
-                        {logsFor.map((l, i) => (
-                            <LogRow key={i} log={l} onSelect={onSelectLog} selected={sel?.kind === 'log' && sel.logRef === l} />
-                        ))}
-                    </div>
-                )}
-                {kids.length > 0 && (
+                {kidsOpen && kids.length > 0 && (
                     <div className="obs-tree-children">
                         {kids.map((k) => renderRow(k, depth + 1))}
                     </div>
@@ -146,5 +131,3 @@ export function SpanTree({ task, onSelectSpan, onSelectLog, sel }) {
         </>
     );
 }
-
-/** 日志列表（按信号类别过滤：message / workflow / agent）。 */

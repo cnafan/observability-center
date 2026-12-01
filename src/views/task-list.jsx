@@ -9,7 +9,7 @@ import { useResizableColumns } from '../hooks/useResizableColumns';
 
 /** 任务列表的列：表头与数据行共用，顺序即渲染顺序。最后一列为无表头的跳转箭头。 */
 const COLUMNS = [
-    { key: 'task', label: '协作任务', track: 'minmax(150px, 1fr)' },
+    { key: 'task', label: '工作流名称', track: 'minmax(220px, 1.2fr)' },
     { key: 'type', label: '类型', track: 'max-content' },
     { key: 'agents', label: '参与智能体', track: 'minmax(130px, 1fr)' },
     { key: 'time', label: '开始时间', track: 'max-content' },
@@ -44,7 +44,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
         if (statusFilter === 'error' && t.status !== 'error') return false;
         if (!query.trim()) return true;
         const q = query.trim().toLowerCase();
-        return [t.title, t.runId, t.taskId, t.taskType, ...(t.agents || [])]
+        return [t.title, t.runId, t.taskId, t.traceId, t.taskType, ...(t.agents || [])]
             .some((v) => String(v).toLowerCase().includes(q));
     });
     return (
@@ -73,7 +73,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                             <input
                                 value={query}
                                 onChange={(e) => setQuery(e.target.value)}
-                                placeholder="搜索任务 / runId / 智能体"
+                                placeholder="搜索工作流 / traceId / 智能体"
                             />
                         </label>
                         <div className="obs-filter">
@@ -135,7 +135,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                     onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t); }}>
                                     <div className="obs-task-title">
                                         <span className="obs-task-name">{t.title}</span>
-                                        <span className="obs-task-run">{t.runId}</span>
+                                        <span className="obs-task-run" title={`traceId: ${t.traceId || '—'}`}>{t.traceId || t.runId}</span>
                                     </div>
                                     <span className="obs-type-tag">{TASK_TYPE_LABELS[t.taskType] || t.taskType}</span>
                                     <span className="obs-task-agents">{(t.agents || []).map((a) => AGENT_LABELS[a] || a).join(' · ')}</span>
