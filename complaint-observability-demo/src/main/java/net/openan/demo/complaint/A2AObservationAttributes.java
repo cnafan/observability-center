@@ -19,6 +19,9 @@
 
 package net.openan.demo.complaint;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import dev.openan.workflow.engine.model.SendMessageResult;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -26,9 +29,12 @@ import org.a2aproject.sdk.spec.AgentCard;
 import org.a2aproject.sdk.spec.AgentInterface;
 import org.a2aproject.sdk.spec.Message;
 import org.a2aproject.sdk.spec.MessageSendParams;
+import org.a2aproject.sdk.spec.EventKind;
+import org.a2aproject.sdk.spec.Task;
 
 /** Builds configured A2A and A2A-T span attributes from protocol objects. */
 final class A2AObservationAttributes {
+    private static final ObjectMapper JSON = new ObjectMapper();
     private A2AObservationAttributes() {
     }
 
@@ -63,7 +69,48 @@ final class A2AObservationAttributes {
         List<String> extensions = message.extensions();
         if (extensions != null && !extensions.isEmpty()) addText(attributes, "extensions", String.join(",", extensions));
         if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
+        Map<String, Object> request = new LinkedHashMap<>();
+        request.put("kind", "message");
+        if (message.role() != null) request.put("role", message.role().toString());
+        request.put("parts_count", message.parts() == null ? 0 : message.parts().size());
+        attributes.put("request", json(request));
         return attributes;
+    }
+
+    static String response(EventKind response) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        if (response instanceof Task task) {
+            summary.put("kind", "task");
+            if (task.status() != null && task.status().state() != null) {
+                summary.put("task_state", task.status().state().name());
+            }
+        } else if (response instanceof Message) {
+            summary.put("kind", "message");
+        } else {
+            summary.put("kind", "other");
+        }
+        return json(summary);
+    }
+
+    static String response(SendMessageResult result) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("kind", "task");
+        String state = result.getTaskState();
+        if (state != null && state.matches("TASK_STATE_[A-Z_]+")) summary.put("task_state", state);
+        summary.put("outcome", result.getFailureCode() == null ? "success" : "failure");
+        return json(summary);
+    }
+
+    static String responseTransportError() {
+        return json(Map.of("outcome", "transport_error"));
+    }
+
+    private static String json(Map<String, Object> value) {
+        try {
+            return JSON.writeValueAsString(value);
+        } catch (JsonProcessingException error) {
+            throw new IllegalStateException("Cannot serialize A2A summary", error);
+        }
     }
 
     static void addTaskT(Map<String, Object> attributes, Map<String, Object> metadata) {

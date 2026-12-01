@@ -44,6 +44,17 @@ import org.a2aproject.sdk.spec.TextPart;
 
 /** Routes workflow messages to deterministic MockAgent roles and records their execution. */
 final class MockAgentRouter {
+    void startRestorationStream(String runId, org.a2aproject.sdk.server.tasks.AgentEmitter emitter) {
+        RestorationStreams.register(runId, emitter, observe);
+    }
+    void sendDiagnosisCallback(Map<String, Object> metadata, SendMessageResult result) throws java.io.IOException {
+        String base = System.getProperty("demo.waimo.url", "http://127.0.0.1:9104");
+        String url = System.getProperty("demo.diagnosis.webhook", base + "/callbacks/diagnosis");
+        new DiagnosisWebhookSender(java.net.URI.create(url), observe).send(new DiagnosisCallbacks.Result(
+                String.valueOf(metadata.get("demo.run_id")), String.valueOf(metadata.get("demo.task_id")),
+                result.getFailureCode() == null, result.getText() == null ? "" : result.getText(),
+                String.valueOf(metadata.get("demo.a2a_task_id")), String.valueOf(metadata.get("demo.a2a_context_id"))));
+    }
     private final String caseName;
     private final Observability observe;
     private final TaskTCodec taskT;
@@ -110,6 +121,7 @@ final class MockAgentRouter {
         SendMessageResult result =
             dispatchOnServer(
                 agentName, content, step, skill, runId, started, metadata, attributes, server);
+        client.attributes(Map.of("response", A2AObservationAttributes.response(result)));
         if (result.getFailureCode() == null) client.ok();
         else client.error();
         return result;
@@ -126,9 +138,23 @@ final class MockAgentRouter {
     long started = System.nanoTime();
     Map<String, Object> attributes = new LinkedHashMap<>(taskAttributes(agentName, metadata));
     attributes.putAll(protocolAttributes);
-    try (ObservationSpan server = observe.trace("SendMessage", SignalKind.SERVER, attributes)) {
-      return dispatchOnServer(
+    String operation = "Leased-Line Complaint Restoration".equals(skill) ? "SendStreamingMessage" : "SendMessage";
+    try (ObservationSpan server = observe.trace(operation, SignalKind.SERVER, attributes)) {
+      if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server);
+      SendMessageResult result = dispatchOnServer(
           agentName, content, step, skill, runId, started, metadata, attributes, server);
+      if ("Transport Complaint Agent".equals(agentName) && "Leased-Line Complaint Diagnosis".equals(skill)) {
+        try (var scope = server.makeCurrent()) {
+          try {
+            sendDiagnosisCallback(metadata, result);
+          } catch (java.io.IOException error) {
+            server.error(error);
+            return SendMessageResult.builder().taskState("TASK_STATE_FAILED")
+                    .failureCode("diagnosis.webhook_failed").failureMessage("Diagnosis callback delivery failed").build();
+          }
+        }
+      }
+      return result;
     }
   }
 
@@ -161,7 +187,9 @@ final class MockAgentRouter {
             Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
                 "status", "failed", "error_code", "taskt.invalid", "simulation", "true"), null, null, null);
       }
-                    return failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
+      SendMessageResult rejected = failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
+      server.attributes(Map.of("response", A2AObservationAttributes.response(rejected)));
+      return rejected;
                 }
                 SendMessageResult result;
                 try (var scope = server.makeCurrent()) {
@@ -171,6 +199,7 @@ final class MockAgentRouter {
                     sleep(10L + Math.floorMod(java.util.Objects.hash(runId, agentName, skill), 41));
                     result = process(agentName, step, skill, prompt, runId, server, attributes, started, content);
                 }
+                server.attributes(Map.of("response", A2AObservationAttributes.response(result)));
                 if (result.getFailureCode() == null) {
                     server.ok();
                 } else {
@@ -300,12 +329,20 @@ final class MockAgentRouter {
       if ("diagnosis-failed".equals(caseName)) {
         return failure(agentName, step, skill, runId, started, "diagnosis.unavailable", "Simulated West network diagnostics unavailable after information exchange");
       }
+      return success(agentName, "模拟诊断：A端专线路径拥塞，建议调整承载路径", step, skill, runId, started);
+    }
+    if ("East-GD NETSpirit".equals(agentName) && "双侧根因定位".equals(step)) {
+      return success(agentName, "模拟诊断：Z端未发现异常", step, skill, runId, started);
     }
     if (transportWorkflow != null
         && agentName.equals("Transport Complaint Agent")
                 && skill.equals("Leased-Line Complaint Diagnosis")) {
-            return transportWorkflow.execute(content);
+            return transportWorkflow.execute(content, LayeredTransportWorkflow.Phase.DIAGNOSIS);
         }
+    if (transportWorkflow != null && agentName.equals("Transport Complaint Agent")
+            && skill.equals("Leased-Line Complaint Restoration")) {
+        return transportWorkflow.execute(content, LayeredTransportWorkflow.Phase.RESTORATION);
+    }
     if ("authorization-denied".equals(caseName)
         && skill.equals("Network Operation Authorization Request")) {
       return failure(

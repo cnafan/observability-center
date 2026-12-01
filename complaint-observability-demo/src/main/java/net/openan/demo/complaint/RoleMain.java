@@ -80,6 +80,7 @@ public final class RoleMain {
             Path env = Path.of(System.getProperty("demo.a2at.env", "src/main/resources/a2at/demo.env"));
             Observability observe = sdk.observe();
             TaskTCodec taskT = new TaskTCodec(env, observe, spec.agentName());
+            DiagnosisCallbacks diagnosisCallbacks = spec == RoleSpec.WAIMO ? new DiagnosisCallbacks() : null;
             observe.log("agent.lcm", LogSeverity.INFO, "Agent process starting",
                     Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "starting"), (net.openan.observability.ObservationSpan) null);
             TraceParentRegistry traceParents = new TraceParentRegistry(null);
@@ -125,7 +126,8 @@ public final class RoleMain {
                         new MockAgentRouter(caseName, observe, taskT, client, traceParents),
                         port,
                         publicUrl,
-                        shutdown::countDown);
+                        shutdown::countDown,
+                        diagnosisCallbacks);
             }
             observe.log("agent.lcm", LogSeverity.INFO, "Agent service ready",
                     Map.of("gen_ai.agent.name", spec.agentName(), "agent.role", spec.roleName(), "agent.state", "running"), (net.openan.observability.ObservationSpan) null);
@@ -151,7 +153,8 @@ public final class RoleMain {
                                             config.getSendTimeoutSeconds(),
                                             observe,
                                             null,
-                                            traceParents),
+                                            traceParents,
+                                            diagnosisCallbacks),
                                     config),
                             config);
                     client = new LocalTaskWorkflowEngineClient(new HttpWorkflowEngineClient(ownedClient), observe, spec.agentName(), traceParents);
