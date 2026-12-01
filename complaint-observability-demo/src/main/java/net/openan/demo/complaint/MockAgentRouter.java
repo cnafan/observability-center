@@ -183,8 +183,8 @@ final class MockAgentRouter {
       server.attributes(Map.of("error.type", "taskt.invalid"));
                     server.error();
       try (var scope = server.makeCurrent()) {
-        observe.logRecord("demo.task", LogSeverity.ERROR, "Simulated task rejected: " + detail,
-            Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
+        observe.logRecord("agent.task", LogSeverity.ERROR, "Simulated task rejected: " + detail,
+            Map.of("run_id", runId, "agent", agentName, "gen_ai.agent.name", agentName, "step", step, "skill", skill,
                 "status", "failed", "error_code", "taskt.invalid", "simulation", "true"), null, null, null);
       }
       SendMessageResult rejected = failure(agentName, step, skill, runId, started, "taskt.invalid", detail);
@@ -193,8 +193,8 @@ final class MockAgentRouter {
                 }
                 SendMessageResult result;
                 try (var scope = server.makeCurrent()) {
-                    observe.logRecord("demo.task", LogSeverity.INFO, "Simulated task started: " + skill,
-                            Map.of("run_id", runId, "agent", agentName, "step", step, "skill", skill,
+                    observe.logRecord("agent.task", LogSeverity.INFO, "Simulated task started: " + skill,
+                            Map.of("run_id", runId, "agent", agentName, "gen_ai.agent.name", agentName, "step", step, "skill", skill,
                                     "status", "started", "simulation", "true"), null, null, null);
                     sleep(10L + Math.floorMod(java.util.Objects.hash(runId, agentName, skill), 41));
                     result = process(agentName, step, skill, prompt, runId, server, attributes, started, content);
@@ -216,7 +216,7 @@ final class MockAgentRouter {
                         server);
                 try (var scope = server.makeCurrent()) {
                     observe.logRecord(
-                            "demo.task",
+                            "agent.task",
                             result.getFailureCode() == null ? LogSeverity.INFO : LogSeverity.ERROR,
           result.getFailureCode() == null
               ? "MockAgent completed " + skill
@@ -231,6 +231,8 @@ final class MockAgentRouter {
               "skill",
               skill,
               "agent",
+              agentName,
+              "gen_ai.agent.name",
               agentName,
               "status",
               result.getFailureCode() == null ? "completed" : "failed"),
