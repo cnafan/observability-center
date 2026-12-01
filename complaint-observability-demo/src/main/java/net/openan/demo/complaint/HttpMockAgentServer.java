@@ -177,7 +177,7 @@ final class HttpMockAgentServer implements AutoCloseable {
             eventBusThread = new Thread(eventBusProcessor, "a2a-events-" + agentName);
             eventBusThread.setDaemon(true);
 
-            AgentExecutor executor = new RouterAgentExecutor(agentName, router);
+            AgentExecutor executor = new RouterAgentExecutor(agentName, card.version(), router);
             RequestHandler requestHandler =
                     DefaultRequestHandler.builder()
                             .agentExecutor(executor)
@@ -617,10 +617,12 @@ final class HttpMockAgentServer implements AutoCloseable {
 
     private static final class RouterAgentExecutor implements AgentExecutor {
         private final String agentName;
+        private final String agentVersion;
         private final MockAgentRouter router;
 
-        private RouterAgentExecutor(String agentName, MockAgentRouter router) {
+        private RouterAgentExecutor(String agentName, String agentVersion, MockAgentRouter router) {
             this.agentName = agentName;
+            this.agentVersion = agentVersion;
             this.router = router;
         }
 
@@ -650,7 +652,8 @@ final class HttpMockAgentServer implements AutoCloseable {
             if (diagnosis) emitter.startWork();
             try {
                 try (var scope = TraceContextPropagation.extractToCurrent(headers, HEADER_GETTER)) {
-                    result = router.dispatchInbound(agentName, content, A2AObservationAttributes.inbound(agentName, message));
+                    result = router.dispatchInbound(agentName, content,
+                            A2AObservationAttributes.inbound(agentName, agentVersion, message));
                 }
             } catch (RuntimeException error) {
                 if (restoration) RestorationStreams.finish(runId, false);

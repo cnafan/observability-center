@@ -55,11 +55,11 @@ final class A2AObservationAttributes {
         return attributes;
     }
 
-    static Map<String, Object> inbound(String agentName, Message message) {
+    static Map<String, Object> inbound(String agentName, String agentVersion, Message message) {
         Map<String, Object> attributes = fromMessage(agentName, message);
         addText(attributes, "transport", "HTTP+JSON");
         addText(attributes, "protocol.version", AgentInterface.CURRENT_PROTOCOL_VERSION);
-        addText(attributes, "gen_ai.agent.version", "0.1.0");
+        addText(attributes, "gen_ai.agent.version", agentVersion);
         return attributes;
     }
 
@@ -167,6 +167,14 @@ final class A2AObservationAttributes {
         return json(Map.of("outcome", "transport_error"));
     }
 
+    static String responseTaskState(String taskState, boolean success) {
+        Map<String, Object> summary = new LinkedHashMap<>();
+        summary.put("kind", "task");
+        summary.put("task_state", taskState);
+        summary.put("outcome", success ? "success" : "failure");
+        return json(summary);
+    }
+
     private static String json(Map<String, Object> value) {
         try {
             return JSON.writeValueAsString(value);
@@ -190,6 +198,8 @@ final class A2AObservationAttributes {
         }
         Object round = metadata.get("demo.negotiation.round");
         if (round instanceof Number) attributes.put("negotiation.round", ((Number) round).longValue());
+        Object totalRounds = metadata.get("demo.negotiation.total_rounds");
+        if (totalRounds instanceof Number) attributes.put("negotiation.total_rounds", ((Number) totalRounds).longValue());
     }
 
     private static String string(Map<String, Object> metadata, String key) {
