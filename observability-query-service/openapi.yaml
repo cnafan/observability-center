@@ -323,6 +323,9 @@ components:
         observedTimestampUnixNano: { type: string }
         severityText: { type: string }
         severityNumber: { type: integer }
+        eventName:
+          type: string
+          description: OpenTelemetry log event name used to classify message, workflow, and agent logs.
         body:
           type: object
           properties:

@@ -390,9 +390,11 @@ class WorkflowRepository:
         attributes = source.get("attributes") if isinstance(source.get("attributes"), dict) else {}
         number = source.get("severityNumber", 0)
         severity = source.get("severityText") or next((name for minimum, name in ((21, "FATAL"), (17, "ERROR"), (13, "WARN"), (9, "INFO"), (5, "DEBUG"), (1, "TRACE")) if number >= minimum), "")
+        event_name = source.get("event_name") or source.get("eventName") or attributes.get("event.name", "")
         return {"timeUnixNano": source.get("timeUnixNano") or WorkflowRepository._timestamp_nanos(source.get("time")),
                 "observedTimestampUnixNano": source.get("observedTimestampUnixNano") or WorkflowRepository._timestamp_nanos(source.get("observedTimestamp")),
                 "severityText": severity, "severityNumber": number,
+                "eventName": event_name,
                 "body": {"stringValue": source.get("body", "")},
                 "attributes": [{"key": key, "value": {"stringValue": str(value)}} for key, value in attributes.items()],
                 "traceId": source.get("traceId", ""), "spanId": source.get("spanId", "")}
