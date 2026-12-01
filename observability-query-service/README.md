@@ -59,6 +59,12 @@ Trace ID 优先来自对应的 `.storage.json` 报告，否则通过 OpenSearch 
 
 指标使用报告中的服务名和运行时间窗口查询 Prometheus。指标通常是服务级累计序列，可能包含同一服务的其他运行，不能视为单次运行的精确值；响应的 `collection.scope` 标为 `service`，指标响应标记为 `partial`。日志和 Trace 也依赖 Demo 已上报对应的关联字段。
 
+没有 `.storage.json` 时，服务会根据已确认的 Trace ID 读取 Jaeger Span 的起止时间与数量。为适应短时运行的指标采集，默认窗口在 Trace 开始前扩展 15 秒、结束后扩展 30 秒；窗口内可能有其他运行的服务级样本。查询目录覆盖 SDK 的 18 类指标；流式及 token 指标仅在对应真实活动发生并产生样本时有值。
+
+日志查询匹配运行 ID，并在能够可靠确定 Trace ID 时同时匹配同一 Trace 的日志；一条日志即使同时满足两个条件也只返回一次。存储端未提供事件时间时 `timeUnixNano` 为 `0`，可使用 `observedTimestampUnixNano`；级别文本缺失时根据 OTLP 数字级别补充。默认最多返回 200 条，结果超过限制时 `partial` 为 `true`；当前尚不支持翻页。
+
+四进程的 Agent 启动、就绪与停止日志属于进程生命周期，发生时不一定有运行 Trace 或运行 ID，不能保证出现在单次运行的日志查询中；可以在 OpenSearch 按服务名和时间查询。
+
 列表、详情和 `/healthz` 会检查各数据源连通性。日志、Trace、指标接口在对应数据源不可用时返回 `partial` 和 `sourceStatus`。HTTPS 使用系统证书验证；使用私有 CA 时需要将 CA 加入运行环境的信任库。
 
 ## 代码结构

@@ -143,7 +143,12 @@ const BREAKDOWN_LABEL_TEXT = {
 /** 单指标卡片：名称 + 含义 + 类型/单位 + 头部值 + 图表（有分解时用竖向柱状图，横轴为分解维度值）。 */
 function MetricCard({ metric, task, charts, usingApi, dataset }) {
     const resolved = usingApi ? resolveMetricCharts(metric.name, charts) : null;
-    const missing = usingApi && resolved?.status === 'missing';
+    const missing = usingApi && resolved && resolved.status !== 'ok';
+    const missingText = {
+        unsupported: '页面未配置此指标映射，或查询服务未返回该指标。',
+        unavailable: '指标数据源不可用。',
+        empty: '当前时间窗口没有采样数据（本运行未触发或未导出）。',
+    }[resolved?.status] || '查询服务未返回该指标数据。';
     const hist = usingApi
         ? (resolved?.hist ? toHistogram(resolved.base, resolved.hist, metric.unit) : null)
         : dataset?.charts?.histograms?.[metric.name] || null;

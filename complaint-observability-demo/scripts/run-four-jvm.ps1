@@ -19,7 +19,7 @@
 
 [CmdletBinding()]
 param(
-    [ValidateSet('success', 'authorization-denied')]
+    [ValidateSet('success', 'authorization-denied', 'diagnosis-failed')]
     [string]$Case = 'success',
     [string]$RunId = "four-jvm-$([DateTimeOffset]::Now.ToUnixTimeMilliseconds())",
     [switch]$EnableTelemetry,

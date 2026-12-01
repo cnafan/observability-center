@@ -62,6 +62,47 @@ class StorageQueryTests(unittest.TestCase):
         self.assertEqual(self.repo._report_service_name(report), "explicit-service")
         self.assertEqual(self.repo._report_service_name({"transportMode": "multi-http"}), "complaint-waimo")
 
+    def test_logs_match_run_or_trace_and_convert_storage_fields(self):
+        task = {"runId": "run-1", "traceId": "abc"}
+        response = {"hits": {"total": {"value": 1}, "hits": [{"_source": {
+            "body": "step started", "traceId": "abc", "severityNumber": 9,
+            "severityText": "", "time": "1970-01-01T00:00:00Z",
+            "observedTimestamp": "2026-11-30T07:25:37.918424830Z"}}]}}
+        with patch.object(self.repo, "_request_json", return_value=response) as request:
+            result = self.repo.logs(task, {"severity": "INFO"})
+        clauses = request.call_args.args[1]["query"]["bool"]["should"]
+        self.assertIn({"term": {"traceId": "abc"}}, clauses)
+        self.assertEqual(result["items"][0]["severityText"], "INFO")
+        self.assertEqual(result["items"][0]["timeUnixNano"], "0")
+        self.assertEqual(result["items"][0]["observedTimestampUnixNano"], "1796023537918424830")
+        self.assertIn("range", request.call_args.args[1]["query"]["bool"]["filter"][0]["bool"]["should"][1])
+
+    def test_logs_do_not_match_unrelated_traces_and_report_truncation(self):
+        with patch.object(self.repo, "_request_json", return_value={"hits": {"total": {"value": 201}, "hits": []}}) as request:
+            result = self.repo.logs({"runId": "run-1", "traceId": ""}, {})
+        self.assertTrue(result["partial"])
+        self.assertEqual(len(request.call_args.args[1]["query"]["bool"]["should"]), 2)
+
+    def test_trace_details_supply_real_time_without_storage_report(self):
+        trace = {"result": {"resourceSpans": [{"scopeSpans": [{"spans": [
+            {"traceId": "abc", "startTimeUnixNano": "1000000000", "endTimeUnixNano": "3500000000"},
+            {"traceId": "abc", "startTimeUnixNano": "2000000000", "endTimeUnixNano": "3000000000"}]}]}]}}
+        with patch.object(self.repo, "_trace_id_for_run", return_value="abc"), \
+             patch.object(self.repo, "_request_json", return_value=trace):
+            task = self.repo.find("run-1")
+        self.assertEqual(task["startedAt"], "1970-01-01T00:00:01Z")
+        self.assertEqual(task["durationMs"], 2500)
+        self.assertEqual(task["spanCount"], 2)
+
+    def test_new_catalog_metrics_are_selectable(self):
+        task = {"runId": "run-1", "workflowId": "w", "spanCount": 0,
+                "startedAt": "2026-11-28T00:00:00Z", "durationMs": 1000, "metricServiceNames": ["complaint-waimo"]}
+        with patch.object(self.repo, "_prom_query_range", return_value=[]) as query:
+            for key in ("taskCount", "stepCount", "substepCount", "authorizationExecuteCount", "inputTokens", "outputTokens", "streamingDurationCount"):
+                result = self.repo.metrics(task, {"metric": key})
+                self.assertEqual(len(result["signals"]), 1, key)
+                self.assertIn(self.repo.METRICS[key], query.call_args.args[0])
+
     def test_unavailable_source_is_reported(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value="abc"), \
              patch.object(self.repo, "_request_json", side_effect=SourceUnavailable("offline")):

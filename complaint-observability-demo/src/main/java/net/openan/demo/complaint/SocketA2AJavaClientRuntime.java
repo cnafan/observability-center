@@ -189,6 +189,10 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         String extension = String.valueOf(metadata.getOrDefault("demo.extension.name", "task-t"));
         attributes.put("extension.name", extension);
         String skill = String.valueOf(metadata.getOrDefault("demo.skill", "unknown"));
+        if ("negotiation-t".equals(extension)) {
+            A2AObservationAttributes.addNegotiation(attributes, metadata);
+            return;
+        }
         if ("authorization-t".equals(extension)) {
             attributes.put("authorization.stage", skill.endsWith("Request") ? "execute" : "preauthorize");
             attributes.put("authorization.policy.operation.type", "modify");
@@ -196,8 +200,6 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         }
         if ("notification-t".equals(extension)) {
             attributes.put("notification.topic", notificationTopic(skill));
-            attributes.put("push.notification.url", "https://notification.demo.local/complaints/"
-                    + metadata.getOrDefault("demo.run_id", "unknown"));
             return;
         }
         A2AObservationAttributes.addTaskT(attributes, metadata);

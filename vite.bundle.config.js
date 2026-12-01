@@ -12,8 +12,9 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { readFileSync } from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 
-const root = path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'));
+const root = path.dirname(fileURLToPath(import.meta.url));
 const globalName = '__OPENAN_PLUGIN__observation_center';
 
 function buildManifestJson() {

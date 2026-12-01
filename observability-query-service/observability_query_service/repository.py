@@ -19,6 +19,7 @@
 
 import json
 import os
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.error import HTTPError, URLError
@@ -37,6 +38,15 @@ class WorkflowRepository:
 
     METRICS = {
         "workflowCount": "gen_ai_agent_a2at_workflow_count_total",
+        "stepCount": "gen_ai_agent_a2at_step_count_total",
+        "substepCount": "gen_ai_agent_a2at_substep_count_total",
+        "taskCount": "gen_ai_agent_a2at_task_count_total",
+        "authorizationExecuteCount": "gen_ai_agent_a2at_authorization_execute_count_total",
+        "inputTokens": "gen_ai_client_inference_usage_input_tokens_total",
+        "outputTokens": "gen_ai_client_inference_usage_output_tokens_total",
+        "streamingDurationCount": "gen_ai_agent_a2a_streaming_duration_seconds_count",
+        "streamingDurationSum": "gen_ai_agent_a2a_streaming_duration_seconds_sum",
+        "streamingDurationBuckets": "gen_ai_agent_a2a_streaming_duration_seconds_bucket",
         "workflowDurationCount": "gen_ai_agent_a2at_workflow_duration_milliseconds_count",
         "workflowDurationSum": "gen_ai_agent_a2at_workflow_duration_milliseconds_sum",
         "workflowDurationBuckets": "gen_ai_agent_a2at_workflow_duration_milliseconds_bucket",
@@ -160,18 +170,24 @@ class WorkflowRepository:
         clauses = []
         if task.get("traceId"):
             clauses.append({"term": {"traceId": task["traceId"]}})
+            clauses.append({"term": {"traceId.keyword": task["traceId"]}})
         clauses.extend([
             {"term": {"attributes.run_id.keyword": task["runId"]}},
             {"term": {"attributes.run_id": task["runId"]}},
         ])
         filters = []
         if query.get("severity"):
-            filters.append({"term": {"severityText.keyword": query["severity"]}})
+            severity = str(query["severity"]).upper()
+            levels = {"TRACE": 1, "DEBUG": 5, "INFO": 9, "WARN": 13, "ERROR": 17, "FATAL": 21}
+            matching = [{"term": {"severityText.keyword": severity}}]
+            if severity in levels:
+                matching.append({"range": {"severityNumber": {"gte": levels[severity], "lte": levels[severity] + 3}}})
+            filters.append({"bool": {"should": matching, "minimum_should_match": 1}})
         if query.get("spanId"):
             filters.append({"term": {"spanId": query["spanId"]}})
         if query.get("keyword"):
             filters.append({"match": {"body": query["keyword"]}})
-        limit = min(max(int(query.get("limit", 50)), 1), 200)
+        limit = min(max(int(query.get("limit", 200)), 1), 200)
         body = {"size": limit, "sort": [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}],
                 "query": {"bool": {"minimum_should_match": 1, "should": clauses,
                                     "filter": filters}}}
@@ -181,7 +197,7 @@ class WorkflowRepository:
         if isinstance(total, dict):
             total = total.get("value", 0)
         return {"items": [self._log_record(hit.get("_source", {})) for hit in hits.get("hits", [])],
-                "nextCursor": None, "total": total, "partial": False,
+                "nextCursor": None, "total": total, "partial": total > limit or not task.get("traceId"),
                 "sourceStatus": {"log": {"status": "ready" if total else "empty"}}}
 
     def metrics(self, task, query):
@@ -195,7 +211,7 @@ class WorkflowRepository:
                 continue
             result = self._prom_query_range(metric + "{" + labels + "}", start, end, query.get("step", "15s"))
             signals.append({"name": key, "metric": metric,
-                            "unit": ("s" if metric.endswith(("_seconds_count", "_seconds_sum", "_seconds_bucket")) and key.endswith("Sum") else "ms" if "DurationSum" in key else "count"), "series": result})
+                            "unit": ("{token}" if key in ("inputTokens", "outputTokens") else "s" if metric.endswith("_seconds_sum") else "ms" if "DurationSum" in key else "count"), "series": result})
         has_metric = any(signal["series"] for signal in signals)
         return {"runId": task["runId"], "workflowId": task["workflowId"],
                 "collection": {"from": start.isoformat(), "to": end.isoformat(),
@@ -322,9 +338,10 @@ class WorkflowRepository:
 
     def _metric_window(self, task, query):
         start = datetime.fromisoformat(task["startedAt"].replace("Z", "+00:00"))
-        end = start + timedelta(milliseconds=max(task["durationMs"], 1_000))
+        end = start + timedelta(milliseconds=max(task["durationMs"], 1_000)) + timedelta(seconds=30)
+        start -= timedelta(seconds=15)
         if query.get("windowMin"):
-            end = start + timedelta(minutes=min(max(int(query["windowMin"]), 1), 60))
+            end = start + timedelta(seconds=15, minutes=min(max(int(query["windowMin"]), 1), 60))
         return start, end
 
     def _prom_query_range(self, expression, start, end, step):
@@ -371,11 +388,25 @@ class WorkflowRepository:
     @staticmethod
     def _log_record(source):
         attributes = source.get("attributes") if isinstance(source.get("attributes"), dict) else {}
-        return {"timeUnixNano": source.get("timeUnixNano", "0"), "observedTimestampUnixNano": source.get("observedTimestampUnixNano", "0"),
-                "severityText": source.get("severityText", ""), "severityNumber": source.get("severityNumber", 0),
+        number = source.get("severityNumber", 0)
+        severity = source.get("severityText") or next((name for minimum, name in ((21, "FATAL"), (17, "ERROR"), (13, "WARN"), (9, "INFO"), (5, "DEBUG"), (1, "TRACE")) if number >= minimum), "")
+        return {"timeUnixNano": source.get("timeUnixNano") or WorkflowRepository._timestamp_nanos(source.get("time")),
+                "observedTimestampUnixNano": source.get("observedTimestampUnixNano") or WorkflowRepository._timestamp_nanos(source.get("observedTimestamp")),
+                "severityText": severity, "severityNumber": number,
                 "body": {"stringValue": source.get("body", "")},
                 "attributes": [{"key": key, "value": {"stringValue": str(value)}} for key, value in attributes.items()],
                 "traceId": source.get("traceId", ""), "spanId": source.get("spanId", "")}
+
+    @staticmethod
+    def _timestamp_nanos(value):
+        if not value:
+            return "0"
+        match = re.fullmatch(r"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,9}))?(Z|[+-]\d\d:\d\d)", str(value))
+        if not match:
+            return "0"
+        base = datetime.fromisoformat(match.group(1) + match.group(3).replace("Z", "+00:00"))
+        seconds = int((base - datetime(1970, 1, 1, tzinfo=timezone.utc)).total_seconds())
+        return str(seconds * 1_000_000_000 + int((match.group(2) or "").ljust(9, "0")))
 
     @staticmethod
     def _last_value(signals, name):

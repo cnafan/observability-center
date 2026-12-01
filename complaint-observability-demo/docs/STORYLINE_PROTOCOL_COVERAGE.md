@@ -7,11 +7,11 @@
 | 环节 | SDK 调用或传输 | Trace / Log | Metric |
 | --- | --- | --- | --- |
 | 诊断任务 | Task-T 提示生成 + A2A `SendMessage` | `extension.name=task-t`，任务、消息、上下文、角色、传输属性 | `task.duration`、`substep.duration` |
-| 参数协商 | Negotiation-T 运行时创建协商 ID、首轮上下文 | `SendStreamingMessage-negotiation`；`negotiation.id`、轮次、最大轮次、performative、结果 | `negotiation.rounds`、`negotiation.count` |
+| 参数协商 | Negotiation-T 运行时创建协商 ID；West 通过 A2A `SendMessage` 向 Transport 请求信息并接收回复 | 实际的 West CLIENT → Transport SERVER `SendMessage`，包含 `negotiation-t` 和协商 ID；相关日志记录请求和接收结果 | `negotiation.rounds`（一问一答为一轮）、`negotiation.count` |
 | 授权校验 | Authorization-T 提示生成 + A2A `SendMessage` | `extension.name=authorization-t`，`authorization.stage=preauthorize` | `authorization.preauthorize.count`、`authorization.preauthorize.duration` |
 | 授权请求 | Authorization-T 提示生成 + A2A `SendMessage` | `extension.name=authorization-t`，`authorization.stage=execute` | `authorization.execute.count` |
-| 方案、结果和 SLA 通知 | Notification-T 提示生成 + A2A `SendMessage` | `extension.name=notification-t`，通知主题和推送 URL | `notification.count` |
+| 根因、方案、结果和 SLA 通知 | Notification-T 提示生成；Transport 通过 A2A `SendMessage` 上报 WAIMO 并等待响应 | `extension.name=notification-t`、通知主题；不虚构推送 URL | `notification.count` |
 
-成功路径会通过 Transport PSOP 的 `step7`（授权校验）和 `step8`（授权请求）。`authorization-denied` 场景在 `step8` 返回拒绝，因此 `step6` 之后的抢通与通知步骤不会执行。
+成功路径会执行 Transport PSOP 的授权校验和授权请求。`authorization-denied` 场景在授权请求处失败；`diagnosis-failed` 在 West 诊断处失败。当前引擎遇到失败后终止，因此不会伪造失败结果上报或继续执行后续步骤。
 
-协商产生在 Transport 的诊断处理过程内，并以诊断入口 span 为父 span。四 JVM 运行时，A2A HTTP 请求通过 W3C `traceparent` 传播上下文；跨 JVM 的入站 `SendMessage` 和 Transport workflow span 因而位于同一 trace。
+协商在 West 处理诊断任务期间发生；固定的 CVLAN 回复和处理结果均为模拟业务数据。四 JVM 运行时，A2A HTTP 请求通过 W3C `traceparent` 传播上下文，协商及通知的客户端、服务端 Span 位于同一 Trace。一次请求及其响应构成一轮信息协商；当前不使用流式协议或真实模型。

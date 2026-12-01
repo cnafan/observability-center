@@ -483,7 +483,7 @@ export function buildCharts(signals) {
             lines[base] = series;
         }
     }
-    return { lines, histograms, sums, counts };
+    return { lines, histograms, sums, counts, supported: Array.isArray(signals) ? [...new Set(signals.map((sg) => baseMetricName(sg.metric || '')))] : null };
 }
 
 function leNumber(le) {
