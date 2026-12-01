@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState } from 'react';
-import { SIGNAL_TABS, TopologyGraph } from '../lib/constants';
+import { SIGNAL_TABS } from '../lib/constants';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { explainNetworkError } from '../lib/net-error';
 import { AttrChip, StatusPill } from '../ui/common';
@@ -8,6 +8,7 @@ import { DictContent } from '../ui/dict';
 import { IconChevronLeft } from '../ui/icons';
 import { LogTab } from '../ui/log-tab';
 import { MetricPromTab } from '../ui/metric';
+import { TopologyGraph } from '../ui/topology';
 import { TraceContent } from '../ui/trace';
 
 export function DimensionBlock({ label, note, children }) {
