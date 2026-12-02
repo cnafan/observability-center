@@ -50,7 +50,7 @@ final class StaticLlmClient implements LLMClient {
             Map<String, Object> jsonSchema,
             Double temperature,
             Integer maxTokens) {
-        String result = response(jsonSchema);
+        String result = response(jsonSchema, messages);
         try {
             long input = estimateTokens(JSON.writeValueAsString(messages))
                     + estimateTokens(JSON.writeValueAsString(jsonSchema));
@@ -70,9 +70,9 @@ final class StaticLlmClient implements LLMClient {
         return Math.max(1, counts[0] + (counts[1] + 3) / 4);
     }
 
-    private static String response(Map<String, Object> schema) {
+    private static String response(Map<String, Object> schema, List<Map<String, String>> messages) {
         if (schema.containsKey("slotNames")) {
-            return slots(schema);
+            return slots(schema, messages);
         }
         if (hasProperty(schema, "passed") || hasProperty(schema, "errors")) {
             return "{\"passed\":true,\"errors\":[]}";
@@ -86,13 +86,14 @@ final class StaticLlmClient implements LLMClient {
         return properties instanceof Map<?, ?> propertyMap && propertyMap.containsKey(name);
     }
 
-    private static String slots(Map<String, Object> schema) {
+    private static String slots(Map<String, Object> schema, List<Map<String, String>> messages) {
         Map<String, Object> values = new LinkedHashMap<>();
+        String instruction = messages.toString();
         Object rawNames = schema.get("slotNames");
         if (rawNames instanceof List<?> names) {
             for (Object rawName : names) {
                 String name = String.valueOf(rawName);
-                values.put(name, valueFor(name));
+                values.put(name, valueFor(name, instruction));
             }
         }
         Map<String, Object> result = new LinkedHashMap<>();
@@ -105,11 +106,15 @@ final class StaticLlmClient implements LLMClient {
         }
     }
 
-    private static String valueFor(String name) {
+    private static String valueFor(String name, String instruction) {
         if (name.contains("任务对象")) {
+            if (instruction.contains("诊断区域=粤东")) return "接入端口名称：" + Case2BusinessScenario.EAST_PORT;
+            if (instruction.contains("诊断区域=粤西")) return "接入端口名称：" + Case2BusinessScenario.WEST_PORT;
             return ComplaintTaskSemantics.CIRCUIT;
         }
         if (name.contains("任务上下文")) {
+            if (instruction.contains("诊断区域=粤东")) return "投诉分类：专线质差；问题发生时间：2026-10-28T10:20:08；OSS侧事件流水号：WO-20261028-5829；投诉详情：专线质差；片区：粤东；告警区域：GD-NMS。";
+            if (instruction.contains("诊断区域=粤西")) return "投诉分类：专线质差；问题发生时间：2026-10-28T10:20:08；OSS侧事件流水号：WO-20261028-5829；投诉详情：专线质差；片区：粤西；告警区域：GX-NMS。";
             return "故障发生时间：2026-10-28 10:20:08；故障现象：专线质差；"
                     + "投诉工单编号：WO-20261028-5829；投诉所在城市：广州。";
         }

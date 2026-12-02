@@ -99,7 +99,8 @@ class MockAgentMappingTest {
         var config = net.openan.observability.SdkConfig.builder().serviceName("webhook-test").enabled(false).build();
         try (var sdk = net.openan.observability.ObservabilitySdk.start(config);
              var server = HttpMockAgentServer.start("WAIMO Complaint Agent", null, 0, null, null, callbacks)) {
-            var sender = new DiagnosisWebhookSender(java.net.URI.create(server.url() + "/callbacks/diagnosis"), sdk.observe());
+            var sender = new DiagnosisWebhookSender(java.net.URI.create(server.url() + "/callbacks/diagnosis"), sdk.observe(),
+                    "Transport Complaint Agent", "0.1.0", "SendMessage");
             sender.send(new DiagnosisCallbacks.Result("run-push", "task-push", true,
                     "诊断完成", "remote-a2a-task", "remote-a2a-context"));
             var received = future.get(2, java.util.concurrent.TimeUnit.SECONDS);
