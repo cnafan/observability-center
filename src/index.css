@@ -1425,6 +1425,11 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
     flex: 1 1 auto;
     min-width: 0;
     word-break: break-all;
+    /* 长内容（如大 JSON）最多展示 2 行，全文在右侧详情的 Body 区块查看 */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 .obs-log-attrbtn {
@@ -1440,6 +1445,19 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
 }
 
 .obs-log-attrbtn:hover { opacity: 1; border-color: #2563eb; }
+
+/* Log 详情 Body 区块：JSON 美化 + 折叠展开（max-height 与 inspector.jsx 的 BODY_COLLAPSE_MAX_PX 同步为 200px） */
+.obs-logbody { margin: 10px 0 0; }
+.obs-logbody-clip { max-height: 200px; overflow: hidden; }
+.obs-logbody-clip-open { max-height: none; }
+.obs-logbody-text {
+    margin: 4px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+.obs-logbody-toggle { margin-top: 6px; }
 
 .obs-span-attrs {
     margin: 4px 0 10px;

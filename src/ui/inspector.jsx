@@ -1,7 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtMs, fmtTime } from '../lib/format';
+
+// Body 折叠阈值(px)，与 index.css 中 .obs-logbody-clip 的 max-height 保持一致
+const BODY_COLLAPSE_MAX_PX = 200;
+
+/** body 展示文本：内容为合法 JSON 对象/数组时按 2 空格缩进美化，否则原样展示。 */
+function formatLogBody(raw) {
+    try {
+        const v = JSON.parse(raw);
+        if (v && typeof v === 'object') return JSON.stringify(v, null, 2);
+    } catch (e) { /* 非 JSON：原样展示 */ }
+    return raw;
+}
 
 export function AttrInspector({ sel, onJumpToLog = null }) {
     const attrs = sel?.attrs || {};
@@ -12,6 +24,16 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const startAbs = spanRef && sel.traceStartISO
         ? new Date(Date.parse(sel.traceStartISO) + (spanRef.startOffsetMs || 0))
         : null;
+    const logBody = sel?.kind === 'log' ? sel.logRef?.body : null;
+    const bodyText = logBody ? formatLogBody(String(logBody)) : '';
+    const bodyRef = useRef(null);
+    const [bodyOpen, setBodyOpen] = useState(false);
+    const [bodyOverflow, setBodyOverflow] = useState(false);
+    useEffect(() => {
+        // 切换日志时回到收起态；内容高度超过折叠阈值才显示展开按钮
+        setBodyOpen(false);
+        setBodyOverflow(!!bodyRef.current && bodyRef.current.scrollHeight > BODY_COLLAPSE_MAX_PX);
+    }, [bodyText]);
     return (
         <div className="obs-panel obs-attrinspector">
             <div className="obs-prom-panel-head">
@@ -98,6 +120,25 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                 </table>
             )}
             {sel && keys.length === 0 && <span className="obs-sig-none">该记录无属性</span>}
+            {sel?.kind === 'log' && bodyText && (
+                <div className="obs-logbody">
+                    <div className="obs-prom-panel-title">
+                        <span className="obs-prom-expr">Body</span>
+                    </div>
+                    <div className={bodyOpen ? 'obs-logbody-clip obs-logbody-clip-open' : 'obs-logbody-clip'}>
+                        <pre ref={bodyRef} className="obs-logbody-text">{bodyText}</pre>
+                    </div>
+                    {bodyOverflow && (
+                        <button
+                            type="button"
+                            className="obs-btn obs-logbody-toggle"
+                            onClick={() => setBodyOpen((v) => !v)}
+                        >
+                            {bodyOpen ? '收起' : '展开'}
+                        </button>
+                    )}
+                </div>
+            )}
             {!sel && <span className="obs-sig-none">未选择属性对象</span>}
         </div>
     );
