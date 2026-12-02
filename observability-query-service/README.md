@@ -53,7 +53,7 @@ pip install -e observability-query-service
 observability-query-service
 ```
 
-默认监听 `127.0.0.1:8787`，并读取 `complaint-observability-demo/artifacts` 中的 Demo 运行报告。先运行 Demo 并保留报告，列表和详情才能找到对应运行；仅有存储数据时不会自动发现运行，报告目录不存在时列表为空、详情返回 404。可用 `PORT` 和下方环境变量调整配置。通过反向代理访问时，请在代理侧配置访问控制。
+默认监听 `127.0.0.1:8787`，并读取 `complaint-observability-demo/artifacts` 中的 Demo 运行报告。容器或集群部署时可设置 `HOST=0.0.0.0`，让 Pod 网络和反向代理访问服务；可用 `PORT` 调整端口。先运行 Demo 并保留报告，列表和详情才能找到对应运行；仅有存储数据时不会自动发现运行，报告目录不存在时列表为空、详情返回 404。通过反向代理访问时，请在代理侧配置访问控制。
 
 Trace ID 优先来自对应的 `.storage.json` 报告，否则通过 OpenSearch 中精确匹配 `run_id` 的日志查找。缺少关联数据时 Trace 返回空；不会按时间猜测。PSOP 按 workflow ID 从 Demo 的 scenario 文件查找，找不到时返回 `null` 并标记 `partial`。
 
@@ -96,3 +96,7 @@ OBS_ARTIFACT_DIR=../complaint-observability-demo/artifacts
 ```
 
 默认地址为本机 Demo 的端口：Prometheus `19090`、Jaeger `16686`、OpenSearch `19200`。当前实现面向本地 Demo，无内置存储认证配置；需认证的数据源可通过受控的本地代理接入。Trace 的 include 选项、日志的 category、时间偏移和 cursor，以及指标的 dim 和 includeCharts 尚未实现；日志最多返回前 200 条。
+
+## Linux 部署与 Win-WSL 验证
+
+Linux 单节点 K3s 部署脚本和 Win-WSL 公网接口校验脚本见[部署与排查手册](docs/LINUX_QUERY_SERVICE_DEPLOYMENT.md)。脚本支持覆盖服务端口、存储地址和 Kubernetes 资源名，适用于同类 Linux 部署环境。
