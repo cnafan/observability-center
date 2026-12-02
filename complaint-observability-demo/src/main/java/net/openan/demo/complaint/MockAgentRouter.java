@@ -200,7 +200,11 @@ final class MockAgentRouter {
                     sleep(10L + Math.floorMod(java.util.Objects.hash(runId, agentName, skill), 41));
                     result = processWithRemoteSubstep(agentName, step, skill, prompt, runId, server, attributes, started, content);
                 }
-                server.attributes(Map.of("response", A2AObservationAttributes.response(result)));
+                Map<String, Object> responseAttributes = new LinkedHashMap<>();
+                responseAttributes.put("response", A2AObservationAttributes.response(result));
+                String responseIndex = Case2BusinessScenario.responseMessageIndex(agentName, step, skill);
+                if (responseIndex != null) responseAttributes.put("story.response.index", responseIndex);
+                server.attributes(responseAttributes);
                 if (result.getFailureCode() == null) {
                     server.ok();
                 } else {
@@ -210,33 +214,29 @@ final class MockAgentRouter {
                 observe.log(
                         "message",
                         result.getFailureCode() == null ? LogSeverity.INFO : LogSeverity.ERROR,
-        result.getFailureCode() == null
-            ? "MockAgent completed " + skill
-            : result.getFailureMessage(),
-        extensionAttributes(metadata, skill, step),
+                        result.getFailureCode() == null
+                                ? responseText(result, skill)
+                                : result.getFailureMessage(),
+                        messageAttributes(metadata, skill, step, responseIndex),
                         server);
                 try (var scope = server.makeCurrent()) {
+                    Map<String, Object> taskLogAttributes = new LinkedHashMap<>(
+                            Case2BusinessScenario.businessAttributes(agentName, step, skill));
+                    A2AObservationAttributes.addWorkflowAttributes(taskLogAttributes, metadata);
+                    taskLogAttributes.put("run_id", runId);
+                    taskLogAttributes.put("workflow.task_id",
+                            String.valueOf(metadata.getOrDefault("demo.task_id", "unknown")));
+                    taskLogAttributes.put("step", step);
+                    taskLogAttributes.put("skill", skill);
+                    taskLogAttributes.put("agent", agentName);
+                    taskLogAttributes.put("gen_ai.agent.name", agentName);
+                    taskLogAttributes.put("status", result.getFailureCode() == null ? "completed" : "failed");
+                    if (responseIndex != null) taskLogAttributes.put("story.response.index", responseIndex);
                     observe.logRecord(
                             "agent.task",
                             result.getFailureCode() == null ? LogSeverity.INFO : LogSeverity.ERROR,
-          result.getFailureCode() == null
-              ? "MockAgent completed " + skill
-              : result.getFailureMessage(),
-                            Map.of(
-              "run_id",
-              runId,
-              "task_id",
-              String.valueOf(metadata.getOrDefault("demo.task_id", "unknown")),
-              "step",
-              step,
-              "skill",
-              skill,
-              "agent",
-              agentName,
-              "gen_ai.agent.name",
-              agentName,
-              "status",
-              result.getFailureCode() == null ? "completed" : "failed"),
+                            result.getFailureCode() == null ? responseText(result, skill) : result.getFailureMessage(),
+                            taskLogAttributes,
                             null,
                             null,
                             null);
@@ -264,7 +264,7 @@ final class MockAgentRouter {
                         observe.metric("authorization.execute.count", 1, authMetric);
                     }
                 }
-                if (skill.contains("Notification") || skill.equals("Restoration Result Reply") || skill.equals("Root Cause Summarization")) {
+                if (skill.contains("Notification") || skill.equals("Restoration Result Reply")) {
                     observe.metric("notification.count", 1, Map.of("notification.topic", notificationTopic(skill), "notification.result", success ? "sent" : "failed"));
                 }
                 return result;
@@ -293,6 +293,7 @@ final class MockAgentRouter {
     String extension = String.valueOf(metadata.getOrDefault("demo.extension.name", "task-t"));
     Map<String, Object> attributes = new LinkedHashMap<>();
     attributes.put("extension.name", extension);
+    A2AObservationAttributes.addWorkflowAttributes(attributes, metadata);
     switch (extension) {
       case "negotiation-t" -> A2AObservationAttributes.addNegotiation(attributes, metadata);
       case "authorization-t" -> {
@@ -306,6 +307,18 @@ final class MockAgentRouter {
       default -> A2AObservationAttributes.addTaskT(attributes, metadata);
     }
     return attributes;
+    }
+
+    private static Map<String, Object> messageAttributes(
+            Map<String, Object> metadata, String skill, String step, String responseIndex) {
+        Map<String, Object> attributes = new LinkedHashMap<>(extensionAttributes(metadata, skill, step));
+        if (responseIndex != null) attributes.put("story.response.index", responseIndex);
+        return attributes;
+    }
+
+    private static String responseText(SendMessageResult result, String skill) {
+        String text = result.getText();
+        return text == null || text.isBlank() ? "MockAgent completed " + skill : text;
     }
 
     List<Map<String, Object>> records() {
@@ -323,7 +336,7 @@ final class MockAgentRouter {
             long started,
             MessageContent content) {
     if ("Information Negotiation".equals(skill) && "Transport Complaint Agent".equals(agentName)) {
-      return success(agentName, "cvlan=409; subinterface=GigabitEthernet0/0/1.409", step, skill, runId, started);
+      return success(agentName, Case2BusinessScenario.responseFor(agentName, step, skill), step, skill, runId, started);
     }
     if (regionalClient != null && "West-GD NETSpirit".equals(agentName)
         && "双侧根因定位".equals(step) && "Leased-Line Fault Locating and Restoration".equals(skill)) {
@@ -335,10 +348,10 @@ final class MockAgentRouter {
       if ("diagnosis-failed".equals(caseName)) {
         return failure(agentName, step, skill, runId, started, "diagnosis.unavailable", "Simulated West network diagnostics unavailable after information exchange");
       }
-      return success(agentName, "模拟诊断：A端专线路径拥塞，建议调整承载路径", step, skill, runId, started);
+      return success(agentName, Case2BusinessScenario.westDiagnosis(), step, skill, runId, started);
     }
     if ("East-GD NETSpirit".equals(agentName) && "双侧根因定位".equals(step)) {
-      return success(agentName, "模拟诊断：Z端未发现异常", step, skill, runId, started);
+      return success(agentName, Case2BusinessScenario.responseFor(agentName, step, skill), step, skill, runId, started);
     }
     if (transportWorkflow != null
         && agentName.equals("Transport Complaint Agent")
@@ -377,8 +390,9 @@ final class MockAgentRouter {
         }
         if (skill.startsWith("Regional ")) {
             sleep(45);
-      return success(
-          agentName, "Regional operation completed: " + skill, step, skill, runId, started);
+            String response = Case2BusinessScenario.responseFor(agentName, step, skill);
+            return success(agentName, response == null ? "Regional operation completed: " + skill : response,
+                    step, skill, runId, started);
         }
         if (skill.contains("Leased-Line Complaint Diagnosis")) {
             return processDiagnosis(agentName, step, skill, prompt, runId, parent, attributes, started);
@@ -388,13 +402,13 @@ final class MockAgentRouter {
         }
         if (skill.contains("Service SLA Verification")) {
             sleep(80);
-      return success(
-          agentName,
-          "SLA verification passed: bandwidth=100M, latency=12ms, packetLoss=0.1%",
-          step,
-          skill,
-          runId,
-          started);
+            return success(agentName, Case2BusinessScenario.responseFor(agentName, step, skill),
+                    step, skill, runId, started);
+        }
+        String response = Case2BusinessScenario.responseFor(agentName, step, skill);
+        if (response != null && !"Leased-Line Complaint Diagnosis".equals(skill)) {
+            sleep(35);
+            return success(agentName, response, step, skill, runId, started);
         }
         sleep(35);
         return success(agentName, "MockAgent completed " + skill, step, skill, runId, started);
@@ -444,8 +458,11 @@ final class MockAgentRouter {
     }
 
     private SendMessageResult requestMissingInformation(String runId, ObservationSpan parent) {
+        String requestText = "A端接入端口名称不唯一，该端口下存在多个业务接入口，请提供具体的子接口ID或VLAN ID以确认唯一的业务。";
         Map<String, Object> payload = taskT.startInformationNegotiation(
-                "A端诊断缺少cvlan和子接口信息，请补充。", Map.of("site", "A", "issue", "missing-cvlan"));
+                requestText, Map.of("site", "A", "issue", "missing-cvlan",
+                        "work_order_id", Case2BusinessScenario.WORK_ORDER_ID,
+                        "circuit_id", Case2BusinessScenario.CIRCUIT_ID));
         Map<String, Object> context = NegotiationPayloadMapper.extractContextMap(payload);
         String negotiationId = String.valueOf(context.get("negotiationId"));
         String taskId = UUID.randomUUID().toString();
@@ -461,14 +478,17 @@ final class MockAgentRouter {
         metadata.put("demo.negotiation.result", "in-progress");
         metadata.put("demo.negotiation.max_rounds", 3);
         metadata.put("demo.negotiation.payload", payload);
+        Case2BusinessScenario.businessAttributes(
+                        "West-GD NETSpirit", "双侧根因定位", "Information Negotiation")
+                .forEach((key, value) -> metadata.put("demo." + key, value));
         if (traceParents != null) traceParents.register(taskId, parent);
         Map<String, Object> proposal = new LinkedHashMap<>();
         A2AObservationAttributes.addNegotiation(proposal, metadata);
-        observe.log("message", LogSeverity.INFO, "West requests missing cvlan and subinterface", proposal, parent);
+            observe.log("message", LogSeverity.INFO, requestText, proposal, parent);
         SendMessageResult result;
         try (var scope = parent.makeCurrent()) {
             result = regionalClient.sendTask("Transport Complaint Agent", new MessageContent(
-                    List.of(new TextPart("A端诊断缺少cvlan和子接口信息，请补充。")), metadata, Set.of())).join();
+                    List.of(new TextPart(requestText)), metadata, Set.of())).join();
         } catch (CompletionException error) {
             return SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("negotiation.transport").failureMessage(error.toString()).build();
         }
@@ -480,6 +500,7 @@ final class MockAgentRouter {
             accepted.put("negotiation.max_rounds", 3L);
             accepted.put("negotiation.performative", "accept");
             accepted.put("negotiation.result", "accepted");
+            accepted.put("story.response.index", "7");
             observe.log("message", LogSeverity.INFO, "West received diagnosis details: " + result.getText(), accepted, parent);
             observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "accepted"));
             observe.metric("negotiation.count", 1, Map.of("negotiation.result", "accepted"));
@@ -510,15 +531,18 @@ final class MockAgentRouter {
         }
     CompletableFuture<String> west =
         CompletableFuture.supplyAsync(
-                () -> regional("West-GD NETSpirit", "west", 150, runId, parent, attributes));
+                () -> regional("West-GD NETSpirit", Case2BusinessScenario.westDiagnosis(), 150,
+                        runId, parent, attributes));
     CompletableFuture<String> east =
         CompletableFuture.supplyAsync(
-                () -> regional("East-GD NETSpirit", "east", 110, runId, parent, attributes));
-        String westResult = west.join();
-        String eastResult = east.join();
+                () -> regional("East-GD NETSpirit",
+                        Case2BusinessScenario.responseFor("East-GD NETSpirit", step, "Regional Diagnosis"),
+                        110, runId, parent, attributes));
+        west.join();
+        east.join();
         return success(
                 agentName,
-                "Root cause summary: west=" + westResult + "; east=" + eastResult,
+                Case2BusinessScenario.rootCauseSummary(),
                 step,
                 skill,
                 runId,
@@ -652,7 +676,7 @@ final class MockAgentRouter {
         }
         return success(
                 agentName,
-                "Root cause summary: west=" + westResult.text() + "; east=" + eastResult.text(),
+                Case2BusinessScenario.rootCauseSummary(),
                 step,
                 skill,
                 runId,
@@ -927,7 +951,6 @@ final class MockAgentRouter {
 
     static String notificationTopic(String skill) {
         return switch (skill) {
-            case "Root Cause Summarization" -> "root-cause.reported";
             case "Restoration Plan Notification" -> "restoration-plan.reported";
             case "Restoration Notification" -> "restoration-result.reported";
             case "Restoration Result Reply" -> "sla-verification.reported";

@@ -23,6 +23,7 @@ import java.net.HttpURLConnection;
 import java.net.Proxy;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.Map;
 import net.openan.observability.Observability;
 import net.openan.observability.SignalKind;
@@ -46,18 +47,29 @@ final class DiagnosisWebhookSender {
 
     void send(DiagnosisCallbacks.Result result) throws IOException {
         TaskState state = result.success() ? TaskState.TASK_STATE_COMPLETED : TaskState.TASK_STATE_FAILED;
+        Map<String, Object> metadata = new LinkedHashMap<>();
+        metadata.put("demo.diagnosis_summary", result.summary());
+        metadata.put("demo.run_id", result.runId());
+        metadata.put("demo.psop_task_id", result.taskId());
+        metadata.put("demo.task_id", result.taskId());
+        Case2BusinessScenario.diagnosisWebhookAttributes()
+                .forEach((key, value) -> metadata.put("demo." + key, value));
         var update = new TaskStatusUpdateEvent(result.a2aTaskId(), new TaskStatus(state), result.a2aContextId(),
-                Map.of("demo.diagnosis_summary", result.summary(), "demo.run_id", result.runId(),
-                        "demo.psop_task_id", result.taskId()));
+                metadata);
         byte[] payload;
         try {
             payload = JsonUtil.toJsonStreamingEvent(update).getBytes(StandardCharsets.UTF_8);
         } catch (org.a2aproject.sdk.jsonrpc.common.json.JsonProcessingException error) {
             throw new IOException("Cannot encode diagnosis status update", error);
         }
-        try (var span = observe.trace("SendPushNotification", SignalKind.CLIENT,
-                Map.of("task_id", result.a2aTaskId(), "context_id", result.a2aContextId(),
-                        "push_notification.event_kind", "statusUpdate", "transport", "HTTP+JSON"));
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        attributes.put("task_id", result.a2aTaskId());
+        attributes.put("context_id", result.a2aContextId());
+        attributes.put("workflow.task_id", result.taskId());
+        attributes.put("push_notification.event_kind", "statusUpdate");
+        attributes.put("transport", "HTTP+JSON");
+        Case2BusinessScenario.diagnosisWebhookAttributes().forEach(attributes::put);
+        try (var span = observe.trace("SendPushNotification", SignalKind.CLIENT, attributes);
              var scope = span.makeCurrent()) {
             try {
                 HttpURLConnection connection = (HttpURLConnection) endpoint.toURL().openConnection(Proxy.NO_PROXY);

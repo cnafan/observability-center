@@ -39,8 +39,10 @@ final class ComplaintTaskSemantics {
 
     static void applyRestoration(Map<String, Object> metadata) {
         apply(metadata, "Transport Complaint Agent", "Leased-Line Complaint Restoration");
-        metadata.put("demo.task.context", "投诉工单编号：WO-20261028-5829；诊断结论：粤西NE-2002收光弱光，"
-                + "约0.226km存在纤损；处置方案：隧道调优；授权状态：已获动网授权。");
+        metadata.put("demo.task.context", "投诉工单编号：WO-20261028-5829；电路：广汕VC-8526；"
+                + "诊断结论：粤西SPN端口收光弱光、发光正常，光纤整体损耗大；"
+                + "接入端口：P10003-C01-1-1-ETH.409；处置方案：PROTECT_PATH_FAULT场景下执行隧道调优；"
+                + "授权状态：已获动网授权。");
     }
 
     static String taskType(Map<String, Object> metadata) {
@@ -55,7 +57,8 @@ final class ComplaintTaskSemantics {
 
     private static String taskType(String skill) {
         return switch (skill) {
-            case "Leased-Line Complaint Diagnosis", "Regional Diagnosis" -> "集客专线业务投诉诊断";
+            case "Leased-Line Complaint Diagnosis", "Leased-Line Fault Locating and Restoration",
+                    "Regional Diagnosis" -> "集客专线业务投诉诊断";
             case "Leased-Line Complaint Restoration", "Regional Restoration" -> "集客专线业务投诉抢通";
             case "Regional Authorization" -> "集客专线业务抢通动网操作授权";
             default -> skill;
@@ -64,20 +67,25 @@ final class ComplaintTaskSemantics {
 
     private static String taskObject(String targetAgent, String skill) {
         if ("West-GD NETSpirit".equals(targetAgent)
-                && (skill.contains("Diagnosis") || skill.contains("Restoration") || skill.contains("Authorization"))) {
+                && (skill.contains("Diagnosis") || skill.contains("Fault Locating")
+                        || skill.contains("Restoration") || skill.contains("Authorization"))) {
             return WEST_PORT;
         }
-        if ("East-GD NETSpirit".equals(targetAgent) && skill.contains("Diagnosis")) {
+        if ("East-GD NETSpirit".equals(targetAgent)
+                && (skill.contains("Diagnosis") || skill.contains("Fault Locating"))) {
             return EAST_PORT;
         }
         return CIRCUIT;
     }
 
     private static String taskContext(String targetAgent, String skill) {
-        if ("West-GD NETSpirit".equals(targetAgent) && skill.contains("Diagnosis")) {
-            return "投诉分类：专线质差；负责片区：粤西；告警区域：GX-NMS；已补充cvlan=409。";
+        if ("West-GD NETSpirit".equals(targetAgent)
+                && (skill.contains("Diagnosis") || skill.contains("Fault Locating"))) {
+            return "投诉分类：专线质差；负责片区：粤西；告警区域：GX-NMS；"
+                    + "接入端口：P10003-C01-1-1-ETH；端口下存在多个业务接入口，等待Negotiation-T确认cvlan。";
         }
-        if ("East-GD NETSpirit".equals(targetAgent) && skill.contains("Diagnosis")) {
+        if ("East-GD NETSpirit".equals(targetAgent)
+                && (skill.contains("Diagnosis") || skill.contains("Fault Locating"))) {
             return "投诉分类：专线质差；负责片区：粤东；告警区域：GD-NMS。";
         }
         return "故障发生时间：2026-10-28 10:20:08；故障现象：专线质差；"

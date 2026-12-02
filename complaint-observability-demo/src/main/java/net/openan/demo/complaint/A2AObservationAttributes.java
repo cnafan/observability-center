@@ -75,6 +75,7 @@ final class A2AObservationAttributes {
             replaceText(attributes, "context_id", artifactUpdate.contextId());
             Artifact artifact = artifactUpdate.artifact();
             if (artifact != null) {
+                addWorkflowAttributes(attributes, artifact.metadata());
                 addText(attributes, "artifact.name", artifact.name());
                 if (artifact.parts() != null) attributes.put("parts.number", (long) artifact.parts().size());
             }
@@ -111,6 +112,7 @@ final class A2AObservationAttributes {
         List<String> extensions = message.extensions();
         if (extensions != null && !extensions.isEmpty()) addText(attributes, "extensions", String.join(",", extensions));
         if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
+        addWorkflowAttributes(attributes, message.metadata());
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("kind", "message");
         if (message.role() != null) request.put("role", message.role().toString());
@@ -187,12 +189,12 @@ final class A2AObservationAttributes {
         attributes.put("extension.name", "task-t");
         addText(attributes, "task.type", ComplaintTaskSemantics.taskType(metadata));
         addText(attributes, "task.object", ComplaintTaskSemantics.taskObject(metadata));
-        addText(attributes, "task_id", string(metadata, "demo.task_id"));
-        addText(attributes, "context_id", string(metadata, "demo.run_id"));
+        addWorkflowAttributes(attributes, metadata);
     }
 
     static void addNegotiation(Map<String, Object> attributes, Map<String, Object> metadata) {
         attributes.put("extension.name", "negotiation-t");
+        addWorkflowAttributes(attributes, metadata);
         for (String key : List.of("negotiation.id", "negotiation.performative", "negotiation.result")) {
             addText(attributes, key, string(metadata, "demo." + key));
         }
@@ -200,6 +202,17 @@ final class A2AObservationAttributes {
         if (round instanceof Number) attributes.put("negotiation.round", ((Number) round).longValue());
         Object totalRounds = metadata.get("demo.negotiation.total_rounds");
         if (totalRounds instanceof Number) attributes.put("negotiation.total_rounds", ((Number) totalRounds).longValue());
+    }
+
+    static void addWorkflowAttributes(Map<String, Object> attributes, Map<String, Object> metadata) {
+        if (metadata == null) return;
+        addText(attributes, "workflow.task_id", string(metadata, "demo.task_id"));
+        addText(attributes, "run_id", string(metadata, "demo.run_id"));
+        metadata.forEach((key, value) -> {
+            if (value != null && (key.startsWith("demo.business.") || key.startsWith("demo.story."))) {
+                attributes.put(key.substring("demo.".length()), value);
+            }
+        });
     }
 
     private static String string(Map<String, Object> metadata, String key) {

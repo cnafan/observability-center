@@ -78,7 +78,7 @@ final class LayeredTransportWorkflow {
                 return SendMessageResult.builder()
                         .taskState("TASK_STATE_COMPLETED")
                         .text(phase == Phase.DIAGNOSIS
-                                ? "模拟诊断结果：A端专线路径拥塞，Z端未发现异常；建议调整承载路径"
+                                ? Case2BusinessScenario.rootCauseSummary()
                                 : "Transport PSOP completed")
                         .build();
             }
