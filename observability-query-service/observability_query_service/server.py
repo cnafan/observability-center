@@ -26,7 +26,7 @@ from urllib.parse import unquote, urlparse
 from .repository import WorkflowRepository
 from .service import WorkflowQueryService
 
-HOST = "127.0.0.1"
+HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", "8787"))
 
 
@@ -51,9 +51,9 @@ def create_handler(service):
             if segments == ["api", "v1", "observability", "workflows"]:
                 self.send_json(200, service.list_workflows(self.read_json_body()))
             elif self.is_signal_path(segments):
-                run_id, signal = segments[4], segments[5]
+                identifier, signal = segments[4], segments[5]
                 method = getattr(service, f"get_{signal}")
-                self.send_json_or_not_found(method(run_id, self.read_json_body()))
+                self.send_json_or_not_found(method(identifier, self.read_json_body()))
             else:
                 self.send_json(404, self.route_not_found())
 

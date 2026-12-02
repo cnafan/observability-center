@@ -28,14 +28,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkflowPage' }
         '400': { description: Invalid request }
-  /api/v1/observability/workflows/{runId}:
+  /api/v1/observability/workflows/{id}:
     get:
       summary: Get a workflow with its PSOP structure
       parameters:
         - in: path
-          name: runId
+          name: id
           required: true
           schema: { type: string }
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       responses:
         '200':
           description: Workflow detail
@@ -43,14 +44,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/WorkflowDetail' }
         '404': { description: Workflow not found }
-  /api/v1/observability/workflows/{runId}/trace:
+  /api/v1/observability/workflows/{id}/trace:
     post:
       summary: Get the workflow trace in OTLP ExportTraceServiceRequest form
       parameters:
         - in: path
-          name: runId
+          name: id
           required: true
           schema: { type: string }
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -63,14 +65,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/TraceResponse' }
         '404': { description: Workflow not found }
-  /api/v1/observability/workflows/{runId}/logs:
+  /api/v1/observability/workflows/{id}/logs:
     post:
       summary: Search workflow logs in OTLP LogRecord form
       parameters:
         - in: path
-          name: runId
+          name: id
           required: true
           schema: { type: string }
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -83,14 +86,15 @@ paths:
             application/json:
               schema: { $ref: '#/components/schemas/LogPage' }
         '404': { description: Workflow not found }
-  /api/v1/observability/workflows/{runId}/metrics:
+  /api/v1/observability/workflows/{id}/metrics:
     post:
       summary: Get workflow metrics
       parameters:
         - in: path
-          name: runId
+          name: id
           required: true
           schema: { type: string }
+          description: Workflow identifier - traceId (preferred), runId, or workflowId.
       requestBody:
         required: false
         content:
@@ -142,6 +146,10 @@ components:
         durationMs: { type: integer, format: int64 }
         spanCount: { type: integer }
         traceId: { type: string }
+        agents:
+          type: array
+          description: Participating agent names, de-duplicated in execution order (empty if unknown).
+          items: { type: string }
     WorkflowPage:
       type: object
       required: [items, nextCursor, aggregates, facets, meta, partial, sourceStatus]
@@ -315,6 +323,9 @@ components:
         observedTimestampUnixNano: { type: string }
         severityText: { type: string }
         severityNumber: { type: integer }
+        eventName:
+          type: string
+          description: OpenTelemetry log event name used to classify message, workflow, and agent logs.
         body:
           type: object
           properties:

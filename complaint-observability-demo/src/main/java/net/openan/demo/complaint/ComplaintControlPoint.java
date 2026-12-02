@@ -50,16 +50,45 @@ final class ComplaintControlPoint implements ControlPoint {
     }
 
     @Override
+    public Boolean workflowAutomated(boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
+    public Boolean stepAutomated(String stepName, boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
     public CompletableFuture<MessageContent> onTask(TaskRequest request) {
         return CompletableFuture.supplyAsync(() -> {
-            MetadataContent encoded = taskT.encodeForSkill(request.getSkill(), request.getInstruction());
+            String instruction = Case2BusinessScenario.enrichInstruction(
+                    request.getAgentName(),
+                    request.getStepName(),
+                    request.getSkill(),
+                    request.getInstruction());
+            taskT.beginUsage();
+            MetadataContent encoded;
+            Map<String, Object> usage;
+            try { encoded = taskT.encodeForSkill(request.getSkill(), instruction); }
+            finally { usage = taskT.endUsage(); }
             Map<String, Object> metadata = new LinkedHashMap<>(encoded.buildMetadataContent());
+            if (!usage.isEmpty()) metadata.put("demo.prompt_usage", usage);
             metadata.put("demo.run_id", runId);
             metadata.put("demo.task_id", request.getTaskId());
             metadata.put("demo.step", request.getStepName());
             metadata.put("demo.skill", request.getSkill());
             metadata.put("demo.agent", request.getAgentName());
             metadata.put("demo.extension.name", extensionName(request.getSkill()));
+            metadata.put("demo.work_order_id", Case2BusinessScenario.WORK_ORDER_ID);
+            metadata.put("demo.circuit_id", Case2BusinessScenario.CIRCUIT_ID);
+            metadata.put("demo.product_id", Case2BusinessScenario.PRODUCT_ID);
+            metadata.put("demo.complaint_type", Case2BusinessScenario.COMPLAINT_TYPE);
+            metadata.put("demo.failure_time", Case2BusinessScenario.FAILURE_TIME);
+            Case2BusinessScenario.businessAttributes(
+                            request.getAgentName(), request.getStepName(), request.getSkill())
+                    .forEach((key, value) -> metadata.put("demo." + key, value));
+            ComplaintTaskSemantics.apply(metadata, request.getAgentName(), request.getSkill());
             return new MessageContent(
                     List.of(new TextPart(encoded.promptText())),
                     metadata,
@@ -69,8 +98,9 @@ final class ComplaintControlPoint implements ControlPoint {
 
     private static String extensionName(String skill) {
         if (skill.contains("Authorization")) return "authorization-t";
-        if (skill.contains("Notification") || skill.equals("Restoration Result Reply")
-                || skill.equals("Root Cause Summarization")) return "notification-t";
+        if (skill.contains("Notification") || skill.equals("Restoration Result Reply")) {
+            return "notification-t";
+        }
         return "task-t";
     }
 

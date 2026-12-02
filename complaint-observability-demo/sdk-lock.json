@@ -1,9 +1,9 @@
 {
   "workflow-engine-sdk-java": {
-    "repository": "https://github.com/cnafan/workflow-engine-sdk-java.git",
-    "commit": "0783e6f403346a894489921c88921d5c841ea8e9",
+    "repository": "https://github.com/project-openan/workflow-engine-sdk-java.git",
+    "commit": "f359dc1d941a62fc1ab29fba1cf586e04aadb219",
     "mavenCoordinate": "net.openan.workflow.sdk:workflow-engine:0.1.0-SNAPSHOT",
-    "note": "Temporary fork commit from project-openan/workflow-engine-sdk-java#109; switch to the upstream merged commit after the PR is merged."
+    "note": "Build with patches/workflow-engine-short-signals.patch until the engine adopts the current observability signal names."
   },
   "a2a-t-sdk-java": {
     "repository": "https://github.com/project-openan/a2a-t-sdk-java.git",
@@ -25,7 +25,7 @@
   },
   "observability-sdk-java": {
     "repository": "https://github.com/project-openan/observability-sdk-java.git",
-    "commit": "2f6872f553300dbaf4463e88b54cf1c9712c4f59",
+    "commit": "bc5c457aeda5b828cadd5ae828b6d45364394ea3",
     "mavenCoordinate": "net.openan:observability-sdk:0.1.0-SNAPSHOT",
     "note": "Build and install this SDK commit before running the demo; its metric and step attribute definitions are required."
   },

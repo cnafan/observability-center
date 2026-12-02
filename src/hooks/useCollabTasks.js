@@ -16,7 +16,7 @@ import { buildCharts, buildListMeta, buildListTask, buildTask } from '../service
 export function useCollabTasks() {
     // 先按"未配置"渲染，等配置文件加载完再定数据源——避免把本该走 API 的环境闪一下 mock 数据
     const [state, setState] = useState({ loading: true, error: null, dataset: null, source: null });
-    const [detail, setDetail] = useState({ loading: false, error: null, task: null, runId: null });
+    const [detail, setDetail] = useState({ loading: false, error: null, task: null, id: null });
     const seq = useRef(0);
 
     const reload = useCallback(async () => {
@@ -45,7 +45,12 @@ export function useCollabTasks() {
             const tasks = (list.items || []).map(buildListTask);
             setState({
                 loading: false, error: null, source: 'api',
-                dataset: { tasks, ...meta, meta: list.meta || {}, nextCursor: list.nextCursor ?? null },
+                dataset: {
+                    // 列表页"数据源"提示：API 模式必须显式给出，否则会回退成 'simulated' 误导
+                    source: list.meta?.source || 'query-service',
+                    shape: list.meta?.dataset || '',
+                    tasks, ...meta, meta: list.meta || {}, nextCursor: list.nextCursor ?? null,
+                },
             });
         } catch (e) {
             if (my !== seq.current) return;
@@ -55,34 +60,34 @@ export function useCollabTasks() {
 
     useEffect(() => { reload(); }, [reload]);
 
-    /** 拉取某个 run 的详情（trace / logs / metrics 并行）。 */
-    const loadDetail = useCallback(async (runId) => {
+    /** 拉取某个运行的详情（trace / logs / metrics 并行）。标识用 traceId（每次执行的 trace 唯一）。 */
+    const loadDetail = useCallback(async (id) => {
         const my = ++seq.current;
-        setDetail({ loading: true, error: null, task: null, runId });
+        setDetail({ loading: true, error: null, task: null, id });
         if (!isObsApiConfigured()) {
             // 模拟数据：task 已整体在 dataset 里，由调用方直接取用
-            setDetail({ loading: false, error: null, task: null, runId });
+            setDetail({ loading: false, error: null, task: null, id });
             return;
         }
         try {
             const cfg = getObsConfig();
             const client = createObsClient(cfg);
             const [summary, trace, logs, metrics] = await Promise.all([
-                client.getWorkflow(runId),
-                client.getTrace(runId),
-                client.getLogs(runId, { limit: 200 }),
-                client.getMetrics(runId, { windowMin: 5, step: '15s' }),
+                client.getWorkflow(id),
+                client.getTrace(id),
+                client.getLogs(id, { limit: 200 }),
+                client.getMetrics(id, { windowMin: 5, step: '15s' }),
             ]);
             if (my !== seq.current) return;
             const task = buildTask(summary, trace, logs, metrics);
             const charts = buildCharts(metrics?.signals);
-            setDetail({ loading: false, error: null, task, runId, charts, metricsMeta: {
+            setDetail({ loading: false, error: null, task, id, charts, metricsMeta: {
                 collection: metrics?.collection, summary: metrics?.summary,
                 partial: metrics?.partial, sourceStatus: metrics?.sourceStatus,
             } });
         } catch (e) {
             if (my !== seq.current) return;
-            setDetail({ loading: false, error: e?.message || String(e), task: null, runId });
+            setDetail({ loading: false, error: e?.message || String(e), task: null, id });
         }
     }, []);
 

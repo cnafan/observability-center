@@ -75,15 +75,37 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
         String skill = text(metadata, "demo.skill", "local-work");
         String runId = text(metadata, "demo.run_id", "unknown");
         long started = System.nanoTime();
-        Map<String, Object> attributes = Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "running");
+        Map<String, Object> attributes = new java.util.LinkedHashMap<>();
+        attributes.put("gen_ai.agent.name", localAgentName);
+        attributes.put("substep.name", skill);
+        attributes.put("substep.status", "running");
         try (ObservationSpan substep = observe.trace("substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
             try (var scope = substep.makeCurrent()) {
+                Map<String, Object> logAttributes = new java.util.LinkedHashMap<>(attributes);
+                A2AObservationAttributes.addWorkflowAttributes(logAttributes, metadata);
+                logAttributes.put("run_id", runId);
+                logAttributes.put("agent", localAgentName);
+                logAttributes.put("step", step);
+                logAttributes.put("skill", skill);
+                logAttributes.put("status", "started");
+                logAttributes.put("simulation", "true");
                 observe.logRecord("demo.task", LogSeverity.INFO, "Simulated local substep started: " + skill,
-                        Map.of("run_id", runId, "agent", localAgentName, "step", step, "skill", skill,
-                                "status", "started", "simulation", "true"), null, null, null);
+                        logAttributes, null, null, null);
             }
             simulatedDelay(runId, skill);
-            if (localAgentName.equals("Transport Complaint Agent") && isNotification(skill)) {
+            if (localAgentName.equals("Transport Complaint Agent")
+                    && (skill.equals("Restoration Plan Notification") || skill.equals("Restoration Notification"))) {
+                try (var scope = substep.makeCurrent()) {
+                    String stage = skill.equals("Restoration Plan Notification") ? "restoration-plan" : "restoration-result";
+                    String value = Case2BusinessScenario.responseFor(localAgentName, step, skill);
+                    RestorationStreams.emit(runId, stage, value);
+                } catch (RuntimeException error) {
+                    substep.error(error);
+                    return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_FAILED")
+                            .failureCode("stream.delivery_failed").failureMessage("Restoration stream unavailable").build());
+                }
+            } else if (localAgentName.equals("Transport Complaint Agent") && isNotification(skill)
+                    && !"Root Cause Summarization".equals(skill)) {
                 String taskId = text(metadata, "demo.task_id", "unknown");
                 if (traceParents != null) traceParents.register(taskId, substep);
                 SendMessageResult notification;
@@ -107,18 +129,26 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
                             : notification);
                 }
             }
+            Map<String, Object> completionAttributes = new java.util.LinkedHashMap<>();
+            completionAttributes.put("gen_ai.agent.name", localAgentName);
+            completionAttributes.put("substep.name", skill);
+            completionAttributes.put("substep.status", "completed");
+            completionAttributes.put("substep.automated", true);
+            completionAttributes.put("workflow.step.name", step);
             observe.log("substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
-                    Map.of("gen_ai.agent.name", localAgentName, "substep.name", skill, "substep.status", "completed", "workflow.step.name", step), substep);
+                    completionAttributes, substep);
             Map<String, Object> metricAttributes = Map.of("gen_ai.agent.name", localAgentName, "substep.status", "success");
             observe.metric("substep.duration", (System.nanoTime() - started) / 1_000_000.0, metricAttributes);
             observe.metric("substep.count", 1, metricAttributes);
-            substep.attributes(Map.of("substep.status", "completed"));
+            substep.attributes(Map.of("substep.status", "completed", "substep.automated", true));
             substep.ok();
-            return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_COMPLETED").text("Local substep completed: " + skill).build());
+            String result = Case2BusinessScenario.responseFor(localAgentName, step, skill);
+            return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_COMPLETED")
+                    .text(result == null ? "Local substep completed: " + skill : result).build());
         }
     }
     private static boolean isNotification(String skill) {
-        return skill.contains("Notification") || skill.equals("Restoration Result Reply") || skill.equals("Root Cause Summarization");
+        return skill.contains("Notification") || skill.equals("Restoration Result Reply");
     }
     private static void simulatedDelay(String runId, String skill) {
         // Repeatable per run and skill; this represents mock processing, not measured network latency.

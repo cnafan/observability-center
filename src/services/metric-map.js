@@ -108,16 +108,27 @@ export function toLineChart(base, series, unit) {
 }
 
 /**
- * API histogram（按 le 排序的累计桶）→ PromHistogram 需要的 buckets。
- * 取每个桶的末值；相邻桶相减得到该区间的计数（le 桶是累计值）。
+ * API histogram（le 累计桶）→ PromHistogram 需要的 buckets。
+ * 同一 le 可能对应多个维度序列（如按 task.type 拆分的 task.duration）——先按 le 聚合求和，
+ * 再取末值做相邻相减得到区间计数；否则 112 个序列会画成 112 根柱子挤爆横轴。
  */
 export function toHistogram(base, leBuckets, unit) {
-    const lastOf = (b) => (b.points && b.points.length ? b.points[b.points.length - 1].value : 0);
-    const cumulative = (leBuckets || []).map((b) => ({ le: b.le, count: lastOf(b), inf: b.le === '+Inf' || b.le === 'Inf' }));
+    const byLe = new Map();
+    for (const b of leBuckets || []) {
+        const le = String(b.le ?? '+Inf');
+        const last = b.points && b.points.length ? b.points[b.points.length - 1].value : 0;
+        byLe.set(le, (byLe.get(le) || 0) + last);
+    }
+    const ordered = [...byLe.entries()].sort((a, b) => leNum(a[0]) - leNum(b[0]));
+    const cumulative = ordered.map(([le, count]) => ({ le, count, inf: le === '+Inf' || le === 'Inf' }));
     // 相邻相减 → 区间计数；+Inf 桶保留自身累计值减去前一桶
     const buckets = cumulative.map((b, i) => {
         const prev = i > 0 ? cumulative[i - 1].count : 0;
         return { le: b.le, count: Math.max(0, b.count - prev), inf: b.inf };
     });
     return { label: base, unit: unit || '', buckets };
+}
+
+function leNum(le) {
+    return le === '+Inf' || le === 'Inf' ? Infinity : Number(le);
 }

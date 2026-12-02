@@ -47,7 +47,52 @@ class TaskTCodecTest {
         TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));
         String prompt = codec.encode("请诊断跨地市专线质差投诉").promptText();
 
-        assertTrue(prompt.contains("接入端口名称"));
+        assertTrue(prompt.contains("电路编号：广汕VC-8526"));
         assertTrue(codec.validate(prompt).success());
+    }
+
+    @Test
+    void usageIsScopedToEachPromptOperation() {
+        TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));
+        codec.beginUsage();
+        String prompt = codec.encode("诊断企业专线").promptText();
+        Map<String, Object> generation = codec.endUsage();
+        assertTrue(((Number) generation.get("usage.input_tokens")).longValue() > 0);
+        assertTrue(((Number) generation.get("usage.output_tokens")).longValue() > 0);
+        codec.beginUsage();
+        assertTrue(codec.validate(prompt).success());
+        Map<String, Object> validation = codec.endUsage();
+        assertTrue(((Number) validation.get("usage.input_tokens")).longValue() > 0);
+        assertEquals(Map.of(), codec.endUsage());
+    }
+
+    @Test
+    void observedRequestRetainsActualAplAndProtocolEnvelope() throws Exception {
+        TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));
+        var encoded = codec.encode("诊断企业专线");
+        Map<String, Object> metadata = new java.util.LinkedHashMap<>(encoded.buildMetadataContent());
+        metadata.put("demo.run_id", "internal-run");
+        var message = org.a2aproject.sdk.spec.Message.builder().messageId("message-1")
+                .role(org.a2aproject.sdk.spec.Message.Role.ROLE_USER)
+                .parts(new org.a2aproject.sdk.spec.TextPart(encoded.promptText()))
+                .metadata(metadata).extensions(List.of(encoded.extensionUri())).build();
+        String request = A2AObservationAttributes.requestMessage(message);
+        var tree = new com.fasterxml.jackson.databind.ObjectMapper().readTree(request).path("message");
+        assertEquals("message-1", tree.path("messageId").asText());
+        assertTrue(tree.path("metadata").has(encoded.extensionUri()));
+        assertTrue(request.contains("任务类型"));
+        assertTrue(!request.contains("internal-run"));
+        assertTrue(request.length() <= 2048, "SDK must not truncate the demo request JSON");
+    }
+
+    @Test
+    void regionalTaskAplUsesTheActualTargetRegion() {
+        TaskTCodec codec = new TaskTCodec(Path.of("src/main/resources/a2at/demo.env"));
+        String east = codec.encodeForSkill("Regional Diagnosis", "诊断区域=粤东；接入端口=P10004-D01-1-1-ETH.353").promptText();
+        String west = codec.encodeForSkill("Regional Diagnosis", "诊断区域=粤西；接入端口=P10003-C01-1-1-ETH").promptText();
+        assertTrue(east.contains(Case2BusinessScenario.EAST_PORT));
+        assertTrue(east.contains("粤东"));
+        assertTrue(west.contains(Case2BusinessScenario.WEST_PORT));
+        assertTrue(west.contains("粤西"));
     }
 }

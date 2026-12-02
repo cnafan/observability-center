@@ -97,20 +97,20 @@ export function createObsClient({ baseUrl = '', timeoutMs = 20000, fetchImpl } =
             body: { status: 'all', sort: 'startedAt', order: 'desc', limit: 50, ...query }, ...opts }),
 
         /** Workflow 详情：摘要 + PSOP 结构 */
-        getWorkflow: (runId, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(runId)}`, { timeoutMs, fetchImpl, ...opts }),
+        getWorkflow: (id, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(id)}`, { timeoutMs, fetchImpl, ...opts }),
 
         /** Trace：{ resourceSpans: OTLP } */
-        getTrace: (runId, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(runId)}/trace`, {
+        getTrace: (id, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(id)}/trace`, {
             method: 'POST', timeoutMs, fetchImpl,
             body: { includeAttributes: true, includeEvents: true, includeLinks: true }, ...opts }),
 
         /** Log：{ items: OTLP LogRecord[], nextCursor, total } */
-        getLogs: (runId, query = {}, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(runId)}/logs`, {
+        getLogs: (id, query = {}, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(id)}/logs`, {
             method: 'POST', timeoutMs, fetchImpl,
             body: { limit: 100, ...query }, ...opts }),
 
         /** Metric：{ collection, summary, signals, charts, partial, sourceStatus } */
-        getMetrics: (runId, query = {}, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(runId)}/metrics`, {
+        getMetrics: (id, query = {}, opts = {}) => request(baseUrl, `/api/v1/observability/workflows/${encodeURIComponent(id)}/metrics`, {
             method: 'POST', timeoutMs, fetchImpl,
             body: { windowMin: 5, step: '15s', ...query }, ...opts }),
     };

@@ -143,6 +143,12 @@ final class HttpMockAgentServer implements AutoCloseable {
             int requestedPort,
             String advertisedUrl,
             Runnable shutdownHandler) {
+        return start(agentName, router, requestedPort, advertisedUrl, shutdownHandler, null);
+    }
+
+    static HttpMockAgentServer start(
+            String agentName, MockAgentRouter router, int requestedPort, String advertisedUrl,
+            Runnable shutdownHandler, DiagnosisCallbacks callbacks) {
         ServerSocket serverSocket = null;
         ExecutorService httpExecutor = null;
         ExecutorService agentExecutor = null;
@@ -171,7 +177,7 @@ final class HttpMockAgentServer implements AutoCloseable {
             eventBusThread = new Thread(eventBusProcessor, "a2a-events-" + agentName);
             eventBusThread.setDaemon(true);
 
-            AgentExecutor executor = new RouterAgentExecutor(agentName, router);
+            AgentExecutor executor = new RouterAgentExecutor(agentName, card.version(), router);
             RequestHandler requestHandler =
                     DefaultRequestHandler.builder()
                             .agentExecutor(executor)
@@ -190,7 +196,7 @@ final class HttpMockAgentServer implements AutoCloseable {
                     httpExecutor,
                     agentExecutor,
                     newAcceptThread(
-                            serverSocket, httpExecutor, restHandler, agentName, shutdownHandler),
+                            serverSocket, httpExecutor, restHandler, agentName, shutdownHandler, callbacks),
                     eventBusThread,
                     card,
                     restHandler,
@@ -241,12 +247,13 @@ final class HttpMockAgentServer implements AutoCloseable {
             ExecutorService executor,
             RestHandler handler,
             String agentName,
-            Runnable shutdownHandler) {
+            Runnable shutdownHandler,
+            DiagnosisCallbacks callbacks) {
         Thread thread = new Thread(() -> {
             while (!socket.isClosed()) {
                 try {
                     Socket connection = socket.accept();
-                    executor.execute(() -> handleConnection(connection, handler, shutdownHandler));
+                    executor.execute(() -> handleConnection(connection, handler, shutdownHandler, callbacks));
                 } catch (SocketException error) {
                     if (!socket.isClosed()) {
                         LOGGER.warn("A2A accept failed for {}", agentName, error);
@@ -264,10 +271,10 @@ final class HttpMockAgentServer implements AutoCloseable {
     }
 
     private static void handleConnection(
-            Socket socket, RestHandler restHandler, Runnable shutdownHandler) {
+            Socket socket, RestHandler restHandler, Runnable shutdownHandler, DiagnosisCallbacks callbacks) {
         try (Socket connection = socket) {
             Request request = readRequest(connection.getInputStream());
-            RestHandler.HTTPRestResponse response = dispatch(request, restHandler, shutdownHandler);
+            RestHandler.HTTPRestResponse response = dispatch(request, restHandler, shutdownHandler, callbacks);
             writeResponse(connection.getOutputStream(), response);
         } catch (Exception error) {
             LOGGER.debug("A2A connection failed: {}", error.toString());
@@ -275,9 +282,19 @@ final class HttpMockAgentServer implements AutoCloseable {
     }
 
     private static RestHandler.HTTPRestResponse dispatch(
-            Request request, RestHandler restHandler, Runnable shutdownHandler) {
+            Request request, RestHandler restHandler, Runnable shutdownHandler, DiagnosisCallbacks callbacks) {
         try {
             String path = URI.create(request.target()).getPath();
+            if ("POST".equalsIgnoreCase(request.method()) && "/callbacks/diagnosis".equals(path)
+                    && callbacks != null) {
+                try {
+                    boolean accepted = callbacks.receiveWebhook(request.body());
+                    return new RestHandler.HTTPRestResponse(accepted ? 202 : 404,
+                            "application/json", accepted ? "{\"status\":\"accepted\"}" : "{\"status\":\"unknown\"}");
+                } catch (IOException | IllegalArgumentException invalid) {
+                    return new RestHandler.HTTPRestResponse(400, "application/json", "{\"error\":\"invalid callback\"}");
+                }
+            }
             if ("POST".equalsIgnoreCase(request.method())
                     && "/admin/shutdown".equals(path)
                     && shutdownHandler != null) {
@@ -295,6 +312,9 @@ final class HttpMockAgentServer implements AutoCloseable {
             }
             if ("POST".equalsIgnoreCase(request.method()) && "/message:send".equals(path)) {
                 return restHandler.sendMessage(buildCallContext(request.headers()), "", request.body());
+            }
+            if ("POST".equalsIgnoreCase(request.method()) && "/message:stream".equals(path)) {
+                return restHandler.sendStreamingMessage(buildCallContext(request.headers()), "", request.body());
             }
             return new RestHandler.HTTPRestResponse(404, "application/json", "{\"error\":\"not found\"}");
         } catch (A2AError error) {
@@ -373,6 +393,10 @@ final class HttpMockAgentServer implements AutoCloseable {
 
     private static void writeResponse(
             OutputStream output, RestHandler.HTTPRestResponse response) throws IOException {
+        if (response instanceof RestHandler.HTTPRestStreamingResponse streaming) {
+            writeStreamingResponse(output, streaming);
+            return;
+        }
         byte[] body = response.getBody() == null
                 ? new byte[0]
                 : response.getBody().getBytes(StandardCharsets.UTF_8);
@@ -396,6 +420,52 @@ final class HttpMockAgentServer implements AutoCloseable {
         output.write(headers.toString().getBytes(StandardCharsets.ISO_8859_1));
         output.write(body);
         output.flush();
+    }
+
+    static void writeStreamingResponse(
+            OutputStream output, RestHandler.HTTPRestStreamingResponse response) throws IOException {
+        output.write(("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\n"
+                + "Cache-Control: no-cache\r\nConnection: close\r\n\r\n")
+                .getBytes(StandardCharsets.ISO_8859_1));
+        output.flush();
+        java.util.concurrent.CountDownLatch finished = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicReference<Throwable> failure = new java.util.concurrent.atomic.AtomicReference<>();
+        java.util.concurrent.atomic.AtomicReference<java.util.concurrent.Flow.Subscription> active = new java.util.concurrent.atomic.AtomicReference<>();
+        response.getPublisher().subscribe(new java.util.concurrent.Flow.Subscriber<String>() {
+            private java.util.concurrent.Flow.Subscription subscription;
+            @Override public void onSubscribe(java.util.concurrent.Flow.Subscription value) {
+                subscription = value;
+                active.set(value);
+                value.request(1);
+            }
+            @Override public void onNext(String value) {
+                try {
+                    for (String line : value.split("\\R", -1)) {
+                        output.write(("data: " + line + "\n").getBytes(StandardCharsets.UTF_8));
+                    }
+                    output.write('\n');
+                    output.flush();
+                    subscription.request(1);
+                } catch (IOException error) {
+                    failure.set(error);
+                    subscription.cancel();
+                    finished.countDown();
+                }
+            }
+            @Override public void onError(Throwable error) { failure.set(error); finished.countDown(); }
+            @Override public void onComplete() { finished.countDown(); }
+        });
+        try {
+            if (!finished.await(180, java.util.concurrent.TimeUnit.SECONDS)) {
+                if (active.get() != null) active.get().cancel();
+                throw new IOException("A2A stream timed out");
+            }
+        } catch (InterruptedException error) {
+            if (active.get() != null) active.get().cancel();
+            Thread.currentThread().interrupt();
+            throw new IOException("A2A stream interrupted", error);
+        }
+        if (failure.get() != null) throw new IOException("A2A stream failed", failure.get());
     }
 
     private static String reason(int status) {
@@ -461,7 +531,7 @@ final class HttpMockAgentServer implements AutoCloseable {
                 .required(false)
                 .build();
         AgentCapabilities capabilities = AgentCapabilities.builder()
-                .streaming(false)
+                .streaming(true)
                 .pushNotifications(false)
                 .extendedAgentCard(false)
                 .extensions(List.of(taskT))
@@ -547,10 +617,12 @@ final class HttpMockAgentServer implements AutoCloseable {
 
     private static final class RouterAgentExecutor implements AgentExecutor {
         private final String agentName;
+        private final String agentVersion;
         private final MockAgentRouter router;
 
-        private RouterAgentExecutor(String agentName, MockAgentRouter router) {
+        private RouterAgentExecutor(String agentName, String agentVersion, MockAgentRouter router) {
             this.agentName = agentName;
+            this.agentVersion = agentVersion;
             this.router = router;
         }
 
@@ -562,20 +634,43 @@ final class HttpMockAgentServer implements AutoCloseable {
                         List.of(new TextPart("A2A request did not contain a message")), Map.of()));
                 return;
             }
+            Map<String, Object> inputMetadata = new LinkedHashMap<>(message.metadata() == null ? Map.of() : message.metadata());
+            inputMetadata.put("demo.a2a_task_id", context.getTaskId());
+            inputMetadata.put("demo.a2a_context_id", context.getContextId());
             MessageContent content = new MessageContent(
                     message.parts(),
-                    message.metadata(),
+                    inputMetadata,
                     message.extensions() == null ? Set.of() : Set.copyOf(message.extensions()));
             Map<String, String> headers = requestHeaders(context);
             SendMessageResult result;
-            try (var scope = TraceContextPropagation.extractToCurrent(headers, HEADER_GETTER)) {
-                result = router.dispatchInbound(agentName, content, A2AObservationAttributes.inbound(agentName, message));
+            boolean diagnosis = "Transport Complaint Agent".equals(agentName)
+                    && "Leased-Line Complaint Diagnosis".equals(content.metadata().get("demo.skill"));
+            boolean restoration = "Transport Complaint Agent".equals(agentName)
+                    && "Leased-Line Complaint Restoration".equals(content.metadata().get("demo.skill"));
+            String runId = String.valueOf(content.metadata().get("demo.run_id"));
+            if (restoration) router.startRestorationStream(runId, emitter);
+            if (diagnosis) emitter.startWork();
+            try {
+                try (var scope = TraceContextPropagation.extractToCurrent(headers, HEADER_GETTER)) {
+                    result = router.dispatchInbound(agentName, content,
+                            A2AObservationAttributes.inbound(agentName, agentVersion, message));
+                }
+            } catch (RuntimeException error) {
+                if (restoration) RestorationStreams.finish(runId, false);
+                throw error;
             }
             boolean success = result.getFailureCode() == null;
             String text = responseText(result);
             Map<String, Object> metadata = new LinkedHashMap<>();
             if (result.getMetadata() != null) {
                 metadata.putAll(result.getMetadata());
+            }
+            // Return the observed diagnosis as Task-T output metadata as well as
+            // the status message; only the roles executing diagnosis emit it.
+            if (success && ("双侧根因定位".equals(inputMetadata.get("demo.step")) || diagnosis)
+                    && message.extensions() != null) {
+                message.extensions().stream().filter(uri -> uri.contains("/extensions/Task-T/"))
+                        .findFirst().ifPresent(uri -> metadata.put(uri, "1. 诊断结果：成功\n2. 诊断结果详情：" + text));
             }
             if (!success) {
                 metadata.put("demo.error_code", result.getFailureCode());
@@ -587,10 +682,11 @@ final class HttpMockAgentServer implements AutoCloseable {
                     "Complaint result",
                     metadata);
             Message status = emitter.newAgentMessage(List.of(new TextPart(text)), metadata);
-            if (success) {
-                emitter.complete(status);
-            } else {
-                emitter.fail(status);
+            try {
+                if (success) emitter.complete(status);
+                else emitter.fail(status);
+            } finally {
+                if (restoration) RestorationStreams.finish(runId, success);
             }
         }
 

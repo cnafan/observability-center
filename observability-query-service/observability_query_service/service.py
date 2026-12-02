@@ -77,25 +77,25 @@ class WorkflowQueryService:
             return sorted(tasks, key=lambda task: task["durationMs"], reverse=reverse)
         return sorted(tasks, key=lambda task: task["startedAt"], reverse=reverse)
 
-    def get_workflow(self, run_id):
-        task = self.repository.find(run_id)
+    def get_workflow(self, identifier):
+        task = self.repository.find(identifier)
         if task is None:
             return None
         statuses = self.repository.health()
         return {**self.summary(task), "psop": self.psop(task), "partial": not task.get("psop") or any(status != "ready" for status in statuses.values()),
                 "sourceStatus": self.source_status(statuses)}
 
-    def get_trace(self, run_id, query):
-        return self.signal(run_id, query, self.repository.trace, "trace")
+    def get_trace(self, identifier, query):
+        return self.signal(identifier, query, self.repository.trace, "trace")
 
-    def get_logs(self, run_id, query):
-        return self.signal(run_id, query, self.repository.logs, "log")
+    def get_logs(self, identifier, query):
+        return self.signal(identifier, query, self.repository.logs, "log")
 
-    def get_metrics(self, run_id, query):
-        return self.signal(run_id, query, self.repository.metrics, "metric")
+    def get_metrics(self, identifier, query):
+        return self.signal(identifier, query, self.repository.metrics, "metric")
 
-    def signal(self, run_id, query, method, source):
-        task = self.repository.find(run_id)
+    def signal(self, identifier, query, method, source):
+        task = self.repository.find(identifier)
         if task is None:
             return None
         try:
@@ -110,7 +110,7 @@ class WorkflowQueryService:
 
     @staticmethod
     def summary(task):
-        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId")}
+        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")}
 
     @staticmethod
     def psop(task):

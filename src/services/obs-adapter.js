@@ -4,8 +4,9 @@
  * 纯函数、无 IO，便于单测。输入形状以实测为准：
  *   - Trace 的 span 没有 parentSpanId，层级按名称顺序推导：`a2at.step.stepN` 之后紧跟的
  *     `SendMessage` / 其它 span 归属于该步骤。
- *   - Log 没有 category / 可用的时间戳 / 级别文本：timeUnixNano 为 "0"、severityText 为 ""，
- *     只有 severityNumber。类别由 attributes.step / agent / skill 推导，时间按 span 对齐。
+ *   - Log 没有 category / 事件时间 / 级别文本：SDK 未设事件时间（timeUnixNano 为 "0"）、
+ *     severityText 为 ""，只有 severityNumber 与观测时间 observedTimestampUnixNano。
+ *     类别由 attributes.step / agent / skill 推导，排序按观测时间，展示时间按 span 对齐。
  *   - Metric 的 signals[].series[].values 是 Prometheus range 形态 [ts, "字符串值"]，
  *     且 type 为 null，需从指标名后缀推导 histogram / counter。
  *   - charts 为 null，图表数据由 series 在前端生成。
@@ -51,7 +52,7 @@ function toIso(nano) {
 
 /* ---------------------------------- Trace ---------------------------------- */
 
-const STEP_NAME_RE = /^a2at\.step\.(.+)$/;
+const STEP_NAME_RE = /^(?:a2at\.)?step\.(.+)$/;
 
 /**
  * 推导 span 层级：根 = a2at.workflow；每个 a2at.step.X 开启一个步骤节点，
@@ -68,6 +69,7 @@ export function flattenSpans(resourceSpans) {
                 const endNs = Number(s.endTimeUnixNano);
                 spans.push({
                     spanID: s.spanId,
+                    parentSpanId: s.parentSpanId || '',   // v2 从 OpenSearch 注入的 Jaeger 真实父子关系
                     traceID: s.traceId,
                     operationName: s.name,
                     kind: spanKindName(s.kind),
@@ -99,43 +101,46 @@ function spanKindName(kind) {
 }
 
 /**
- * 为扁平 span 列表建立父子关系（服务端未提供 parentSpanId）。
- *
- * 真实结构（以实测数据为准）：
- *
- *   complaint-waimo      a2at.workflow (外层编排, status=running) ──────────────────────────┐
- *   complaint-waimo        a2at.workflow (PSOP 执行, status=completed)                       │
- *   complaint-waimo          step1 … step4                                                   │
- *   complaint-waimo          step5 (委托) ────────────────┐                                  │
- *   complaint-transport        a2at.workflow (子流程)        │ ← 时间上被 step5 完整包住     │
- *   complaint-transport          step1 … step13            │                                  │
- *   complaint-waimo          step6                        │                                  │
- *
- * 同一个 service 可以有两个 a2at.workflow（外层编排 + 内层 PSOP），靠 workflow.id 区分实例。
- *
- * 规则：
- *   1. `a2at.workflow` 之间按时间区间嵌套：被另一个 workflow 完整包含的，成为它的子节点。
+ * 为扁平 span 列表建立父子关系。
+ * 第一优先：真实 parentSpanId（v2 后端从 OpenSearch 注入的 Jaeger 父子关系）；
+ * 无真实父的 span（后端不可用时）退回名称/时间启发式：
+ *   1. workflow 之间按时间区间嵌套（外层编排 ⊃ 内层 PSOP）。
  *   2. 步骤 span 归属到「时间上覆盖它、且已存在」的最内层 workflow。
- *   3. 被委托方（另一 service）的 workflow，挂到主流程中时间上覆盖它的那个步骤下。
- *   4. 步骤内的消息 span 挂到它前面最近的步骤。
+ *   3. 步骤内的消息 span 挂到它前面最近的步骤。
+ * 真实 span 名（workflow / step.<中文名>）与 mock 名（a2at.workflow / a2at.step.X）都兼容。
  */
 export function buildSpanTreeFromFlat(spans, workflowStartNs) {
     const root = { spanID: '__root__', operationName: 'trace', children: [], startNs: workflowStartNs, endNs: workflowStartNs, _step: null };
     const byId = new Map();
-
-    const workflows = [];           // 已出现的 workflow 根（按出现顺序）
-    let currentStep = root;         // 当前 workflow 内最近的一个步骤
+    for (const s of spans) {
+        s.children = [];
+        byId.set(s.spanID, s);
+    }
 
     const attach = (child, parent) => {
         child.parentSpanID = parent.spanID;
         parent.children.push(child);
     };
 
+    // 第一优先：真实父子（Jaeger/OpenSearch 权威数据）
+    const pending = [];
     for (const s of spans) {
-        s.children = [];
-        byId.set(s.spanID, s);
+        const parent = s.parentSpanId && byId.get(s.parentSpanId);
+        if (parent) {
+            attach(s, parent);
+            const m = STEP_NAME_RE.exec(s.operationName);
+            if (m) s._step = m[1];
+        } else {
+            pending.push(s);
+        }
+    }
 
-        if (s.operationName === 'a2at.workflow') {
+    // 启发式兜底：处理没有真实父的 span（真实数据下只剩根 workflow）
+    const workflows = [];           // 已出现的 workflow 根（按出现顺序）
+    let currentStep = root;         // 当前 workflow 内最近的一个步骤
+
+    for (const s of pending) {
+        if (s.operationName === 'a2at.workflow' || s.operationName === 'workflow') {
             s._step = null;
             s._isWorkflowRoot = true;
             s._workflowId = s.tags['gen_ai.agent.a2at.workflow.id'] || '';
@@ -208,13 +213,13 @@ function findDelegatingStep(workflows, currentStep, wfSpan) {
 
 /**
  * 日志类别：按 attributes 推导（服务端日志无 category 字段）。
- *   有 step 且有 agent        → workflow（步骤执行记录）
- *   含 skill                  → agent（智能体技能调用）
- *   其它                      → message
+ *   短键 skill+agent（v2 合成的 Agent 执行记录）      → agent
+ *   OTel 点分 step/workflow 键（生命周期日志）或短键 step → workflow
+ *   其它                                            → message
  */
 export function categorizeLog(attrs) {
-    if (attrs.skill && attrs.agent && !attrs.step) return 'agent';
-    if (attrs.step) return 'workflow';
+    if (attrs.skill && attrs.agent) return 'agent';
+    if (attrs['gen_ai.agent.a2at.workflow.step.name'] || attrs['gen_ai.agent.a2at.workflow.id'] || attrs.step) return 'workflow';
     return 'message';
 }
 
@@ -246,24 +251,29 @@ export function buildTask(summary, trace, logs, metrics) {
 
     // 日志：对齐到所属 span，推导类别与可显示的时间
     const spanById = new Map(spans.map((s) => [s.spanID, s]));
-    const logRows = (logs?.items || []).map((l, i) => {
+    const logRows = (logs?.items || []).map((l) => {
         const attrs = attrsToObject(l.attributes);
         const span = l.spanId ? spanById.get(l.spanId) : null;
         return {
             offsetMs: span ? span.startOffsetMs : 0,
+            // 观测时间（OTel observedTime；SDK 未设事件时间，timeUnixNano 为 0）：
+            // 纳秒值超出 Number 安全整数（2^53），经 BigInt 转精确毫秒。
+            // 时间缺失（"0"/空）时置最大值落尾，与服务端 missing:_last 对齐，避免坏数据顶到最前
+            tsMs: !l.observedTimestampUnixNano || Number(l.observedTimestampUnixNano) === 0
+                ? Number.MAX_SAFE_INTEGER
+                : Number(BigInt(l.observedTimestampUnixNano) / 1000000n),
             severity: severityName(l.severityNumber),
             severityNumber: l.severityNumber,
-            name: attrs.skill || attrs.step || 'log',
+            name: attrs.skill || attrs.step || attrs['gen_ai.agent.a2at.workflow.step.name'] || 'log',
             category: categorizeLog(attrs),
             body: typeof l.body?.stringValue === 'string' ? l.body.stringValue : (l.body?.stringValue ?? ''),
             service: attrs.agent || span?.service || '',
             spanID: l.spanId || span?.spanID || '',
             attributes: attrs,
-            _index: i,
         };
     });
-    // 服务端未给时间戳：保持原始顺序（即产生顺序），同 span 内按出现顺序
-    logRows.sort((a, b) => (a.offsetMs - b.offsetMs) || (a._index - b._index));
+    // 按日志真实观测时间排序；同毫秒并列由 ES2019 稳定排序保持服务端原始顺序
+    logRows.sort((a, b) => a.tsMs - b.tsMs);
 
     // PSOP → 步骤。PSOP 描述的是主流程，其步骤对应主流程 service 下的 step span。
     // 被委托的子流程（如 transport）有自己同名的 step1/step2…，必须按 service 区分。
@@ -275,9 +285,9 @@ export function buildTask(summary, trace, logs, metrics) {
         owner: st.subtasks?.[0]?.agent || '',
         skill: st.subtasks?.[0]?.skill || '',
         type: st.type,
-        status: stepStatus(spans, st.name, mainService),
-        startOffsetMs: stepOffset(spans, st.name, mainService),
-        durationMs: stepDuration(spans, st.name, mainService),
+        status: stepStatus(spans, st, mainService),
+        startOffsetMs: stepOffset(spans, st, mainService),
+        durationMs: stepDuration(spans, st, mainService),
     }));
 
     // 智能体：PSOP 子任务里的 agent（去重，保持顺序）
@@ -347,12 +357,12 @@ export function buildTask(summary, trace, logs, metrics) {
 
 function severityName(n) {
     switch (Number(n)) {
-        case 5: case 6: return 'TRACE';
-        case 7: case 8: return 'DEBUG';
-        case 9: return 'INFO';
-        case 10: case 11: case 12: return 'WARN';
-        case 13: case 14: return 'ERROR';
-        case 15: case 16: case 17: case 18: case 19: return 'FATAL';
+        case 1: case 2: case 3: case 4: return 'TRACE';
+        case 5: case 6: case 7: case 8: return 'DEBUG';
+        case 9: case 10: case 11: case 12: return 'INFO';
+        case 13: case 14: case 15: case 16: return 'WARN';
+        case 17: case 18: case 19: case 20: return 'ERROR';
+        case 21: case 22: case 23: case 24: return 'FATAL';
         default: return 'INFO';
     }
 }
@@ -366,22 +376,30 @@ function primaryWorkflowService(root) {
     return first ? first.service : null;
 }
 
-/** 找到指定 service 下的步骤 span。 */
-function stepNode(spans, stepName, service) {
-    return spans.find((s) => s._step === stepName && STEP_NAME_RE.test(s.operationName) && (!service || s.service === service)) || null;
+/** 找指定 PSOP 步骤对应的步骤 span：兼容 PSOP 名（step1）/ 中文步骤名 / span 属性 step.name。 */
+function stepNode(spans, step, service) {
+    const wantName = step?.name;
+    const wantDesc = step?.subtasks?.[0]?.description;
+    return spans.find((s) => (!service || s.service === service) && (
+        s._step === wantName
+        || (wantDesc && (s._step === wantDesc
+            || s.tags['gen_ai.agent.a2at.workflow.step.name'] === wantDesc
+            || s.operationName === `step.${wantDesc}`))
+        || (wantName && s.operationName === `a2at.step.${wantName}`)
+    )) || null;
 }
-function stepStatus(spans, stepName, service) {
-    const n = stepNode(spans, stepName, service);
+function stepStatus(spans, step, service) {
+    const n = stepNode(spans, step, service);
     if (!n) return 'unknown';
     const anyErr = [n, ...(n.children || [])].some((s) => s.status === 'error');
     return anyErr ? 'error' : 'completed';
 }
-function stepOffset(spans, stepName, service) {
-    const n = stepNode(spans, stepName, service);
+function stepOffset(spans, step, service) {
+    const n = stepNode(spans, step, service);
     return n ? n.startOffsetMs : 0;
 }
-function stepDuration(spans, stepName, service) {
-    const n = stepNode(spans, stepName, service);
+function stepDuration(spans, step, service) {
+    const n = stepNode(spans, step, service);
     if (!n) return 0;
     const all = [n, ...(n.children || [])];
     const start = Math.min(...all.map((s) => s.startNs));
@@ -451,20 +469,24 @@ export function buildCharts(signals) {
         le: keepLe ? String(ser.metric?.le ?? '+Inf') : undefined,
         labels: stripName(keepLe ? Object.fromEntries(Object.entries(ser.metric || {}).filter(([k]) => k !== 'le')) : ser.metric),
         points: parsePoints(ser.values),
-    }));
+    })).filter((s) => s.points.length > 0);
 
     for (const sg of signals || []) {
         const prom = sg.metric || '';
         const base = baseMetricName(prom);
+        const series = seriesOf(sg, /_bucket$/.test(prom));
+        // v2 对目录里全部指标都返回信号壳：无样本的（如未触发的 notification/authorization）
+        // 必须跳过，否则空数组会被当成有效序列，画出空图（Invalid Date）
+        if (!series.length) continue;
         if (/_bucket$/.test(prom)) {
-            histograms[base] = seriesOf(sg, true).sort((a, b) => leNumber(a.le) - leNumber(b.le));
+            histograms[base] = series.sort((a, b) => leNumber(a.le) - leNumber(b.le));
         } else if (/_sum$/.test(prom) && histogramBases.has(base)) {
-            sums[base] = seriesOf(sg, false);
+            sums[base] = series;
         } else if (/_count$/.test(prom) && histogramBases.has(base)) {
-            counts[base] = seriesOf(sg, false);
+            counts[base] = series;
         } else {
             // counter / gauge：折线。注意非 histogram 的 *_count（如 negotiation_rounds_count）也走这里
-            lines[base] = seriesOf(sg, false);
+            lines[base] = series;
         }
     }
     return { lines, histograms, sums, counts, supported: Array.isArray(signals) ? [...new Set(signals.map((sg) => baseMetricName(sg.metric || '')))] : null };
@@ -510,7 +532,7 @@ export function buildListTask(it) {
         spanCount: it.spanCount ?? 0,
         traceId: it.traceId || '',
         name: it.name || '',
-        agents: [],       // 列表接口不返回参与智能体；详情里从 PSOP 取
+        agents: Array.isArray(it.agents) ? it.agents : [],   // v2 列表接口已返回（报告 history 的执行 Agent 去重）
         _summary: true,
     };
 }
@@ -535,12 +557,26 @@ export function buildListMeta(list) {
 /** 单任务内多次观测、可按语义分组的信号 → 分解标签。未列出的 duration 类 → 单值卡。 */
 const BREAKDOWN_LABEL = {
     'gen_ai.client.operation.duration': 'gen_ai.agent.a2a.operation.name',
-    'gen_ai.agent.a2at.step.duration': 'gen_ai.agent.a2at.workflow.step',
-    'gen_ai.agent.a2at.substep.duration': 'gen_ai.agent.a2at.substep.name',
+    // 信号目录口径：step/substep.duration 只有 workflow.step.status 与 gen_ai.agent.name 两个维度，
+    // 没有步骤名维度——真实 Prom 序列里也只有 _status 标签，按 Agent 分解才是可命中的分组。
+    'gen_ai.agent.a2at.step.duration': 'gen_ai.agent.name',
+    'gen_ai.agent.a2at.substep.duration': 'gen_ai.agent.name',
 };
 
 export function breakdownLabelOf(metricName) {
     return BREAKDOWN_LABEL[metricName] || null;
+}
+
+/**
+ * 标签取值，兼容两种命名：mock 数据集用 OTel 点分属性名（gen_ai.agent.name），
+ * 真实 Prometheus 序列的标签是导出时的下划线形式（gen_ai_agent_name）。
+ */
+function labelValueOf(attrs, labelKey) {
+    const a = attrs || {};
+    if (a[labelKey] != null) return a[labelKey];
+    const promKey = String(labelKey).replace(/\./g, '_');
+    if (a[promKey] != null) return a[promKey];
+    return null;
 }
 
 const lastSampleValue = (entry) => (entry.samples && entry.samples.length
@@ -569,18 +605,18 @@ export function metricStatFromShards(base, signals) {
     return { value: null };
 }
 
-/** 按分解标签分组：[{ label, sum, count, avg }]，按 avg 降序。 */
+/** 按分解标签分组：[{ label, sum, count, avg }]，按 avg 降序。标签 key 兼容点分/下划线两种命名。 */
 export function breakdownFromShards(base, labelKey, signals) {
     if (!base || !labelKey || !signals) return [];
     const groups = new Map();
     for (const s of shardEntries(signals, base, '_sum')) {
-        const k = (s.samples?.[0]?.attributes || {})[labelKey] ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.sum += lastSampleValue(s) || 0;
         groups.set(k, g);
     }
     for (const s of shardEntries(signals, base, '_count')) {
-        const k = (s.samples?.[0]?.attributes || {})[labelKey] ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.count += lastSampleValue(s) || 0;
         groups.set(k, g);

@@ -34,6 +34,18 @@ class ScenarioDefinitionTest {
     private static final ObjectMapper JSON = new ObjectMapper();
 
     @Test
+    void diagnosisAndRestorationUseTheOriginalPsopStepsInSeparatePhases() throws Exception {
+        Workflow diagnosis = LayeredTransportWorkflow.loadPhase(LayeredTransportWorkflow.Phase.DIAGNOSIS);
+        Workflow restoration = LayeredTransportWorkflow.loadPhase(LayeredTransportWorkflow.Phase.RESTORATION);
+        assertEquals(List.of("数据关联", "检索网络智能体", "双侧根因定位", "根因总结"),
+                diagnosis.getSteps().stream().map(step -> step.getName()).toList());
+        assertEquals("授权校验", restoration.getSteps().get(0).getName());
+        assertEquals(8, restoration.getSteps().size());
+        assertTrue(restoration.getSteps().stream().anyMatch(step -> step.getName().equals("抢通方案上报")));
+        assertTrue(restoration.getSteps().stream().anyMatch(step -> step.getName().equals("抢通结果上报")));
+    }
+
+    @Test
     void loadsThePr39LayeredScenarioResources() throws Exception {
         Workflow full = load("/scenario/psop_Complaint_Handling.json");
         Workflow waimo = load("/scenario/psop_Complaint_Handling_WAIMO.json");

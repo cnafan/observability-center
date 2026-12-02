@@ -18,7 +18,7 @@
 | --- | --- | --- |
 | `workflow` | WAIMO 与 Transport 各自执行 workflow | 两个 workflow 位于同一 Trace 中 |
 | `step.<step>` | Workflow Engine 执行的每个实际步骤 | WAIMO 6 个步骤，Transport 10 个实际步骤 |
-| `SendMessage` CLIENT / SERVER | WAIMO → Transport、Transport → OMC、OMC 内部任务调用 | 带 `task-t`、任务、步骤、`context_id` 等属性 |
+| `SendMessage` CLIENT / SERVER | WAIMO → Transport、Transport → OMC、OMC 内部任务调用 | 带扩展、任务、步骤、业务工单/电路、故事消息索引和 `context_id` 等属性 |
 
 WAIMO 发往 Transport、Transport 发往 OMC 的 HTTP 请求都传递 `traceparent`。因此可在 Jaeger 的同一个 Trace 里展开 workflow、step 和 A2A span 的父子关系。
 
@@ -41,7 +41,7 @@ WAIMO 发往 Transport、Transport 发往 OMC 的 HTTP 请求都传递 `tracepar
 | A2A 客户端调用耗时 | `gen_ai_client_operation_duration_seconds_{bucket,count,sum}` | 跨 JVM 的 A2A `SendMessage` 调用 | `gen_ai_agent_a2a_operation_name`、`service_name` |
 | 授权预校验次数 | `gen_ai_agent_a2at_authorization_preauthorize_count_total` | 网络操作授权 | `gen_ai_agent_a2at_authorization_policy_operation_type`、`gen_ai_agent_a2at_authorization_result`、`service_name` |
 | 授权预校验耗时 | `gen_ai_agent_a2at_authorization_preauthorize_duration_milliseconds_{bucket,count,sum}` | 网络操作授权 | `gen_ai_agent_a2at_authorization_policy_operation_type`、`gen_ai_agent_a2at_authorization_result`、`service_name` |
-| 通知次数 | `gen_ai_agent_a2at_notification_count_total` | 根因、修复方案、修复结果、验证结果上报 | `gen_ai_agent_a2at_notification_topic`、`gen_ai_agent_a2at_notification_result`、`service_name` |
+| 通知次数 | `gen_ai_agent_a2at_notification_count_total` | 恢复流中的方案/结果上报，以及验证结果回复 | `gen_ai_agent_a2at_notification_topic`、`gen_ai_agent_a2at_notification_result`、`service_name` |
 
 ### Log
 
@@ -51,21 +51,26 @@ OpenSearch 索引 `a2at-logs-v2` 中当前覆盖三类日志：
 | --- | --- | --- |
 | workflow 生命周期 | Workflow Engine | `workflow started`、`workflow completed`、`workflow failed`，以及 workflow ID、类型、状态 |
 | step 生命周期 | Workflow Engine | `step started`、`step completed`、`step failed`，以及 step、序号、owner agent、状态 |
-| A2A-T Task-T 消息 | MockAgent Router | `MockAgent completed ...` 或错误文本，带 `extension.name=task-t`、任务类型和步骤 |
-| 业务任务记录 | MockAgent Router | event name 为 `demo.task`，带 `run_id`、`task_id`、`step`、`skill`、`agent`、`status` |
+| A2A-T 任务消息 | MockAgent Router | 固定业务响应正文或错误文本，带扩展、Task-T 字段、故事索引和业务工单/电路 |
+| 业务任务记录 | MockAgent Router 与本地任务处理器 | event name 为 `demo.task`，带 `run_id`、`workflow.task_id`、`step`、`skill`、`agent`、业务标识及 `status` |
 
 日志中的 `traceId` 与 `spanId` 可直接用于跳转或调用 Jaeger Trace API；`attributes.run_id` 用于把单次 demo 运行报告和任务日志关联起来。
 
-## 尚未覆盖的 SDK 信号
+四进程的同步 `SendMessage` 客户端和服务端 Span 包含 `gen_ai.agent.a2a.request` 和 `gen_ai.agent.a2a.response` 摘要。请求摘要只包含消息类型、角色和消息片段数量；响应摘要包含响应类型和可获得的任务状态，服务端另标明处理成功或失败。传输异常时客户端记录 `transport_error`。摘要不包含原始提示词、投诉内容、响应正文或异常消息；历史 Span 不会自动补齐这些属性。
 
-这些信号在 Observability SDK 的定义中可用，但当前投诉处理故事线没有相应业务行为，因而不会导出样本。
+## 异步及模拟模型信号
 
-| 未覆盖信号 | 原因 | 何时补充 |
-| --- | --- | --- |
-| `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}` | 当前 A2A 交互是同步 `SendMessage`，没有流式任务 | 引入 `SendStreamingMessage` 或订阅任务状态时 |
+抢通任务产生 `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}`，以及 `SendStreamingMessage`、`SendStreamingMessage-event` 和 `SendStreamingMessage-end` Span；事件及结束 Span 与调用 Span 通过 Link 关联。诊断结果经 Demo 配置的 webhook 发送 A2A `TaskStatusUpdateEvent`，发送侧产生带故事消息 #10 和业务标识的 `SendPushNotification` Span。方案和执行报告的 OMC 原始消息是本地 fixture；转发给 WAIMO 的 #14/#16 由恢复任务的 A2A 流以 `TaskArtifactUpdateEvent` 承载。
+
 Token 指标 `gen_ai_client_inference_usage_input_tokens_total` 和 `gen_ai_client_inference_usage_output_tokens_total` 由四进程中的模拟模型调用产生。每次调用根据请求消息、JSON Schema 和响应文本估算用量：汉字按一个 token、其他字符按每四个字符约一个 token 计数。`gen_ai.provider.name=demo.mock` 和 `gen_ai.request.model=demo-static-model` 标识模拟来源。这是演示用的近似值，不代表实际模型分词或计费；指标按服务和时间窗口查询，不能视为单次 workflow 的精确用量。
 
-当前 demo 覆盖 workflow、step、Task-T、A2A 时延、通知计数、授权预校验、模拟 token 用量和多类日志；通知和授权行为使用模拟业务结果。
+A2A Span 的 `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` 只记录可归属到该阶段的模拟调用：CLIENT 记录发出消息前为该消息生成提示词的累计估算，SERVER 记录收到消息后执行 Task-T 校验的累计估算。前者在 Span 创建前发生，通过 Demo 消息元数据关联到发送调用；后者在服务端 Span 生命周期内记录。两侧分别代表不同模型调用，不应视作同一笔用量的重复记录。并非所有调用都执行模型操作：例如抢通流复用已有提示词，CLIENT 侧没有新的提示词生成，因此不填 Token 值。`demo-static-model` 和 `demo.mock` 表示估算数据来源。
+
+诊断 webhook 的 `SendPushNotification` Span 除任务 ID、上下文 ID、事件类型和传输方式外，还记录实际发送方 Agent 名称、版本、操作名、脱敏后的状态更新 JSON 和 HTTP 响应状态摘要。状态更新携带模拟诊断结果及 Task-T 输出内容。未注册的推送配置、未产生的消息 ID 与模型用量不会编造。
+
+推送 Span 的 `gen_ai.agent.a2a.operation.name` 表示关联任务的发起操作，由接收诊断任务的上下文传入；本场景为 `SendMessage`，不表示 webhook HTTP POST 本身调用了 A2A `SendMessage` 方法。来源操作未知时省略此属性。
+
+当前 demo 覆盖 workflow、step、Task-T、A2A 时延、通知计数、授权预校验、模拟 token 用量和多类日志。故事消息与协议路径的逐项对应见 [STORYLINE_PROTOCOL_COVERAGE.md](STORYLINE_PROTOCOL_COVERAGE.md)；Demo 使用固定的业务和 OMC 结果数据。
 
 ## 查询全部已入库信号
 
@@ -164,3 +169,9 @@ Invoke-RestMethod `
 Invoke-RestMethod 'http://127.0.0.1:19200/a2at-logs-v2/_mapping'
 Invoke-RestMethod 'http://127.0.0.1:19200/a2at-logs-v2/_count'
 ```
+
+### 自动化状态与事件名称
+
+成功完成的四进程模拟场景没有人工介入：workflow 结束时标记 `workflow.automated=true`，已完成的 step 和 substep 标记对应的 `automated=true`。失败并不等于转人工，Demo 对失败或未知状态不填写该字段；如果业务真实发生人工介入，应由业务侧提供 `false`。只有 workflow 自动化状态作为 workflow 指标维度，step 和 substep 状态仅用于 Trace 和日志。
+
+日志事件名使用 OpenTelemetry LogRecord 的 `EventName`，Data Prepper 2.17.0 将其存为 OpenSearch 顶层 `eventName`；查询服务继续兼容旧日志的 `attributes.event.name`。升级采集组件前不要部署移除了重复属性的 SDK。

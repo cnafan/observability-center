@@ -97,9 +97,14 @@ if case == 'success':
         if sum(item.get('step') == step and item.get('agent') == 'WAIMO Complaint Agent'
                and item.get('status') == 'success' for item in history) != 1:
             failures.append(f'WAIMO local PSOP substep did not complete: {step}')
-    for skill in ('Root Cause Summarization', 'Restoration Plan Notification', 'Restoration Notification', 'Restoration Result Reply'):
+    for skill in ('Restoration Result Reply',):
         if sum(item.get('skill') == skill and item.get('status') == 'completed' for item in waimo) != 1:
             failures.append(f'WAIMO notification missing: {skill}')
+    stages = [item.get('data', {}).get('artifact_id') for item in report.get('events', [])
+              if item.get('type') == 'agent_artifact_update'
+              and item.get('data', {}).get('artifact_id') in ('restoration-plan', 'restoration-result')]
+    if stages != ['restoration-plan', 'restoration-result']:
+        failures.append('Restoration SSE plan/result events missing or out of order')
 
     west_diagnosis = [item for item in west if item.get('step') == '双侧根因定位'
                       and item.get('status') == 'completed']
@@ -127,8 +132,6 @@ elif case == 'authorization-denied':
               and item.get('errorCode') == 'authorization.denied']
     if len(denied) != 1:
         failures.append('Selected OMC authorization denial record is missing')
-    if sum(item.get('skill') == 'Root Cause Summarization' and item.get('status') == 'completed' for item in waimo) != 1:
-        failures.append('WAIMO root cause notification missing')
 else:
     if report.get('success') or len(steps) != 5 or '投诉报结' in steps:
         failures.append('diagnosis-failed workflow state invalid')

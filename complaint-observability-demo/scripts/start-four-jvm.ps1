@@ -79,6 +79,8 @@ try {
             "-Ddemo.case=$Case",
             "-Ddemo.run.id=$RunId",
             "-Ddemo.port=$($role.port)",
+            '-Dopenan.workflow.business.domain=telecommunications',
+            '-Dopenan.workflow.business.customer=enterprise-customer',
             "-Ddemo.public.url=$($role.url)",
             "-Ddemo.service.name=$($role.service)",
             "-Ddemo.otel.enabled=$otelEnabled",

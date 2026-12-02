@@ -35,18 +35,22 @@ export function LogRow({ log, onSelect, selected }) {
     );
 }
 
-/** Trace 视图：按 Span 挂接关系（父子嵌套）展示，每个节点带内联时间条；
- * 节点可展开「关联日志」（log.spanID ↔ span.spanID 的上下文关联）；
- * 「属性」按钮把 Span/日志送入右侧属性查看器（onSelectSpan / onSelectLog）。
+/** Log 列表：按维度（category）过滤展示日志行，行点击把日志送入右侧属性查看器；
+ * 从 Trace 的 span 详情跳转过来时，上游传入按 spanID 过滤后的日志与对应空态文案。
  */
 
-export function LogList({ logs, category, onSelect, sel }) {
+export function LogList({ logs, category, onSelect, sel, emptyText = '本任务无该类日志' }) {
     const rows = (logs || []).filter((l) => (l.category || 'message') === category);
     return (
         <div className="obs-logs">
             {rows.length ? rows.map((log, i) => (
-                <LogRow key={i} log={log} onSelect={onSelect} selected={sel?.kind === 'log' && sel.logRef === log} />
-            )) : <span className="obs-sig-none">本任务无该类日志</span>}
+                <LogRow
+                    key={i}
+                    log={log}
+                    onSelect={onSelect}
+                    selected={sel?.kind === 'log' && sel.logRef === log}
+                />
+            )) : <span className="obs-sig-none">{emptyText}</span>}
         </div>
     );
 }

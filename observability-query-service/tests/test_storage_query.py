@@ -77,6 +77,16 @@ class StorageQueryTests(unittest.TestCase):
         self.assertEqual(result["items"][0]["observedTimestampUnixNano"], "1796023537918424830")
         self.assertIn("range", request.call_args.args[1]["query"]["bool"]["filter"][0]["bool"]["should"][1])
 
+    def test_logs_return_event_name_from_storage_or_attributes(self):
+        task = {"runId": "run-1", "traceId": "abc"}
+        response = {"hits": {"total": {"value": 2}, "hits": [{"_source": {
+            "body": "message sent", "event_name": "a2a.message.sent"}}, {"_source": {
+            "body": "step completed", "attributes": {"event.name": "workflow.step.completed"}}}]}}
+        with patch.object(self.repo, "_request_json", return_value=response):
+            result = self.repo.logs(task, {})
+        self.assertEqual([item["eventName"] for item in result["items"]],
+                         ["a2a.message.sent", "workflow.step.completed"])
+
     def test_logs_do_not_match_unrelated_traces_and_report_truncation(self):
         with patch.object(self.repo, "_request_json", return_value={"hits": {"total": {"value": 201}, "hits": []}}) as request:
             result = self.repo.logs({"runId": "run-1", "traceId": ""}, {})

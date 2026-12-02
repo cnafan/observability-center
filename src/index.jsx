@@ -19,17 +19,20 @@ export default function ObservationCenterPlugin() {
     const [view, setView] = useState(null);
     const backToList = () => { setSelected(null); setView(null); };
 
-    // 选中一个任务：API 模式下按需拉取详情（trace/logs/metrics），模拟模式直接用列表里的 task
+    // 选中一个任务：API 模式下按需拉取详情（trace/logs/metrics）。
+    // 路由键唯一使用 traceId（每次执行的 trace 唯一）；workflowId 是工作流定义标识不做路由，
+    // runId 仅作为展示/兼容字段。无 traceId 的运行（存储瞬态）详情呈空态，不做兜底。
     const openTask = (task, nextView) => {
         setSelected(task);
         setView(nextView);
-        if (usingApi) tasks.loadDetail(task.runId);
+        if (usingApi) tasks.loadDetail(task.traceId);
     };
 
-    // 详情就绪前先用列表摘要占位，避免空白；就绪后换成完整 task
-    const detailTask = usingApi && tasks.detail.task && tasks.detail.runId === selected?.runId ? tasks.detail.task : selected;
-    const detailLoading = usingApi && selected && tasks.detail.loading && tasks.detail.runId === selected?.runId;
-    const detailError = usingApi && selected && !tasks.detail.loading && tasks.detail.error && tasks.detail.runId === selected?.runId
+    // 详情就绪前先用列表摘要占位，避免空白；就绪后换成完整 task（按请求的 traceId 比对）
+    const selectedId = selected?.traceId;
+    const detailTask = usingApi && tasks.detail.task && tasks.detail.id === selectedId ? tasks.detail.task : selected;
+    const detailLoading = usingApi && selected && tasks.detail.loading && tasks.detail.id === selectedId;
+    const detailError = usingApi && selected && !tasks.detail.loading && tasks.detail.error && tasks.detail.id === selectedId
         ? tasks.detail.error : null;
     // 数据源标识：列表未加载完时按配置显示（配置文件已加载后才渲染列表，此处不会误导）
     const sourceLabel = tasks.source || (tasks.loading ? null : 'mock');

@@ -26,6 +26,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
+SPAN_INDEX_PATTERN = "jaeger-jaeger-span-*"
+
 
 class SourceUnavailable(RuntimeError):
     """A configured storage source did not answer a query."""
@@ -113,7 +115,17 @@ class WorkflowRepository:
         return tasks
 
     def find(self, run_id):
-        return next((task for task in self.tasks() if task["runId"] == run_id), None)
+        """按标识查找任务：traceId（主键，每次执行的 trace 唯一）优先；
+        runId 精确匹配次之；workflowId 为兼容键（同一工作流多次执行共用），
+        tasks 先按 startedAt 降序排序，兼容命中确定性返回最新一次执行。"""
+        tasks = sorted(self.tasks(), key=lambda t: t.get("startedAt", ""), reverse=True)
+        for task in tasks:
+            if task.get("traceId") == run_id or task.get("runId") == run_id:
+                return task
+        for task in tasks:
+            if task.get("workflowId") == run_id:
+                return task
+        return None
 
     def trace(self, task, options):
         trace_id = task.get("traceId")
@@ -124,16 +136,50 @@ class WorkflowRepository:
         resource_spans = payload.get("result", {}).get("resourceSpans", [])
         if options.get("spanId"):
             resource_spans = self._filter_resource_spans(resource_spans, options["spanId"])
+        # Jaeger v3 不返回父子引用：从 OpenSearch 的 Jaeger span 文档（有 parentSpanID）补齐，
+        # 否则前端无法建树（瀑布图无层级、无法折叠）。
+        parent_map = self._span_parent_map(trace_id)
+        if parent_map:
+            for rs in resource_spans:
+                for ss in rs.get("scopeSpans", []):
+                    for sp in ss.get("spans", []):
+                        parent = parent_map.get(sp.get("spanId"))
+                        if parent:
+                            sp["parentSpanId"] = parent
         status = "ready" if resource_spans else "empty"
         return {"resourceSpans": resource_spans, "partial": False,
                 "sourceStatus": {"trace": {"status": status}}}
 
+    def _span_parent_map(self, trace_id):
+        """traceID → {spanID: parentSpanID}（来自 jaeger-jaeger-span-* 索引）。"""
+        body = {"size": 300, "_source": ["spanID", "parentSpanID"],
+                "query": {"term": {"traceID": trace_id}}}
+        try:
+            payload = self._request_json(
+                self.opensearch_url + "/" + SPAN_INDEX_PATTERN + "/_search", body)
+        except SourceUnavailable:
+            return {}
+        mapping = {}
+        for hit in payload.get("hits", {}).get("hits", []):
+            source = hit.get("_source", {})
+            span_id, parent_id = source.get("spanID"), source.get("parentSpanID")
+            if span_id and parent_id:
+                mapping[span_id] = parent_id
+        return mapping
+
     def logs(self, task, query):
-        clauses = [{"term": {"attributes.run_id.keyword": task["runId"]}},
-                   {"term": {"attributes.run_id": task["runId"]}}]
+        """按 traceId + run_id 过滤（一次执行 = 一条 trace，覆盖生命周期日志与 Agent 执行日志）。
+
+        不用 workflow.id 过滤：demo 中同一工作流多次执行共用同一 workflowId，会跨 run 污染。
+        """
+        clauses = []
         if task.get("traceId"):
-            clauses.extend([{"term": {"traceId": task["traceId"]}},
-                            {"term": {"traceId.keyword": task["traceId"]}}])
+            clauses.append({"term": {"traceId": task["traceId"]}})
+            clauses.append({"term": {"traceId.keyword": task["traceId"]}})
+        clauses.extend([
+            {"term": {"attributes.run_id.keyword": task["runId"]}},
+            {"term": {"attributes.run_id": task["runId"]}},
+        ])
         filters = []
         if query.get("severity"):
             severity = str(query["severity"]).upper()
@@ -186,32 +232,27 @@ class WorkflowRepository:
         storage = self._storage_report(path)
         summaries = ((storage.get("trace") or {}).get("response") or {}).get("summaries") or []
         verification = ((storage.get("trace") or {}).get("verification") or {})
-        trace_id = (verification.get("traceIds") or [None])[0] or self._trace_id_for_run(report["runId"])
-        trace = next((item for item in summaries if item.get("traceId") == trace_id), {})
-        if trace_id and not trace:
-            try:
-                payload = self._request_json(self.jaeger_url + "/api/v3/traces/" + trace_id)
-                spans = [span for resource in payload.get("result", {}).get("resourceSpans", [])
-                         for scope in resource.get("scopeSpans", []) for span in scope.get("spans", [])
-                         if span.get("traceId") == trace_id]
-                if spans:
-                    trace = {"minStartTimeUnixNano": min(int(s["startTimeUnixNano"]) for s in spans),
-                             "maxEndTimeUnixNano": max(int(s["endTimeUnixNano"]) for s in spans),
-                             "spanCount": len(spans)}
-            except (SourceUnavailable, KeyError, TypeError, ValueError):
-                pass
         metric_results = ((((storage.get("metric") or {}).get("response") or {}).get("data") or {}).get("result") or [])
         metric_service_name = ((metric_results[0].get("metric") or {}).get("service_name") if metric_results else None)
+        workflow_id = report.get("workflowId", report["runId"])
+        trace_id = (verification.get("traceIds") or [None])[0] or self._trace_id_for_run(
+            report["runId"], workflow_id)
+        trace = next((item for item in summaries if item.get("traceId") == trace_id), {})
+        if not trace and trace_id:
+            # 无 storage 验收产物时直接向 Jaeger 取 trace 摘要（span 数与起止时间）
+            trace = self._trace_summary_from_jaeger(trace_id)
         start_ns, end_ns = int(trace.get("minStartTimeUnixNano", "0")), int(trace.get("maxEndTimeUnixNano", "0"))
         started_at = datetime.fromtimestamp(start_ns / 1_000_000_000, timezone.utc) if start_ns else datetime.fromtimestamp(path.stat().st_mtime, timezone.utc)
         duration_ms = max((end_ns - start_ns) // 1_000_000, 0)
-        workflow_id = report.get("workflowId", report["runId"])
         psop = self._find_psop(workflow_id)
+        agents = list(dict.fromkeys(
+            item.get("agent", "") for item in report.get("history", []) if item.get("agent")))
         return {"runId": report["runId"], "workflowId": workflow_id, "psop": psop,
                 "workflowType": ((report.get("events") or [{}])[0].get("data") or {}).get("workflow", ""),
                 "name": report.get("case", "workflow"), "status": "success" if report.get("success") else "error",
                 "startedAt": started_at.isoformat().replace("+00:00", "Z"), "durationMs": duration_ms,
                 "traceId": trace_id or "", "spanCount": trace.get("spanCount", 0),
+                "agents": agents,
                 "serviceName": self._report_service_name(report),
                 "metricServiceNames": self._metric_service_names(report, path, metric_service_name),
                 "steps": [{"name": item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
@@ -252,19 +293,53 @@ class WorkflowRepository:
                 continue
         return services
 
-    def _trace_id_for_run(self, run_id):
-        body = {"size": 1, "sort": [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}],
-                "_source": ["traceId"],
-                "query": {"bool": {"minimum_should_match": 1, "should": [
-                    {"term": {"attributes.run_id.keyword": run_id}},
-                    {"term": {"attributes.run_id": run_id}},
-                ]}}}
-        try:
+    def _trace_id_for_run(self, run_id, workflow_id=""):
+        """反查 traceId：先按 run_id（Agent 执行日志，精确到本次执行）；
+        查不到再按 workflow.id 兜底（注意同一 workflowId 会被多次执行共用，此处取 traceId 最大的那条以保证确定性）。"""
+        def _query(should, sort):
+            body = {"size": 1, "sort": sort, "_source": ["traceId"],
+                    "query": {"bool": {"minimum_should_match": 1, "should": should}}}
             hits = self._request_json(self.opensearch_url + "/" + self.opensearch_index + "/_search", body)
             sources = hits.get("hits", {}).get("hits", [])
             return (sources[0].get("_source") or {}).get("traceId", "") if sources else ""
+
+        if run_id:
+            try:
+                trace_id = _query([{"term": {"attributes.run_id.keyword": run_id}},
+                                   {"term": {"attributes.run_id": run_id}}],
+                                  [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}])
+                if trace_id:
+                    return trace_id
+            except SourceUnavailable:
+                return ""
+        if workflow_id:
+            try:
+                return _query([{"term": {"attributes.gen_ai.agent.a2at.workflow.id.keyword": workflow_id}},
+                               {"term": {"attributes.gen_ai.agent.a2at.workflow.id": workflow_id}}],
+                              [{"traceId": {"order": "desc"}}])
+            except SourceUnavailable:
+                return ""
+        return ""
+
+    def _trace_summary_from_jaeger(self, trace_id):
+        """Jaeger v3 trace 详情 → 与 trace-summaries 同形状的摘要（spanCount + 起止时间）。"""
+        try:
+            payload = self._request_json(self.jaeger_url + "/api/v3/traces/" + trace_id)
         except SourceUnavailable:
-            return ""
+            return {}
+        spans = []
+        for rs in payload.get("result", {}).get("resourceSpans", []):
+            for ss in rs.get("scopeSpans", []):
+                spans.extend(ss.get("spans", []))
+        if not spans:
+            return {}
+        starts = [int(s.get("startTimeUnixNano", "0")) for s in spans if s.get("startTimeUnixNano")]
+        ends = [int(s.get("endTimeUnixNano", "0")) for s in spans if s.get("endTimeUnixNano")]
+        if not starts:
+            return {}
+        return {"spanCount": len(spans),
+                "minStartTimeUnixNano": str(min(starts)),
+                "maxEndTimeUnixNano": str(max(ends))}
 
     def _metric_window(self, task, query):
         start = datetime.fromisoformat(task["startedAt"].replace("Z", "+00:00"))
@@ -320,9 +395,11 @@ class WorkflowRepository:
         attributes = source.get("attributes") if isinstance(source.get("attributes"), dict) else {}
         number = source.get("severityNumber", 0)
         severity = source.get("severityText") or next((name for minimum, name in ((21, "FATAL"), (17, "ERROR"), (13, "WARN"), (9, "INFO"), (5, "DEBUG"), (1, "TRACE")) if number >= minimum), "")
+        event_name = source.get("event_name") or source.get("eventName") or attributes.get("event.name", "")
         return {"timeUnixNano": source.get("timeUnixNano") or WorkflowRepository._timestamp_nanos(source.get("time")),
                 "observedTimestampUnixNano": source.get("observedTimestampUnixNano") or WorkflowRepository._timestamp_nanos(source.get("observedTimestamp")),
                 "severityText": severity, "severityNumber": number,
+                "eventName": event_name,
                 "body": {"stringValue": source.get("body", "")},
                 "attributes": [{"key": key, "value": {"stringValue": str(value)}} for key, value in attributes.items()],
                 "traceId": source.get("traceId", ""), "spanId": source.get("spanId", "")}
