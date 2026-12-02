@@ -29,6 +29,8 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
     const [topoOpen, setTopoOpen] = useState(false); // 默认折叠为左侧窄条
     const collection = dataset?.collection;
     const ready = task && !task._summary;
+    // trace/log 页签锁定整页高度、左右双栏各自独立滚动；loading/error/未就绪时不锁（错误提示可能超一屏）
+    const locked = ready && !loading && !error && (signal === 'trace' || signal === 'log');
     // Span 详情 → Log 页：切到 log 页签，按 spanID 筛选展示该 Span 的全部日志
     const jumpToSpanLogs = (span) => {
         if (!span?.spanID) return;
@@ -36,7 +38,7 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
         setSignal('log');
     };
     return (
-        <div className="obs-body">
+        <div className={`obs-body ${locked ? 'obs-body-locked' : ''}`}>
             <div className="obs-detail-head">
                 <button type="button" className="obs-btn" onClick={onBack}><IconChevronLeft /><span>返回列表</span></button>
                 <div className="obs-detail-title">
