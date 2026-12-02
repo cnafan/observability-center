@@ -2,8 +2,7 @@ import React from 'react';
 import { DIM_NOTES, DIM_TABS } from '../lib/constants';
 import { METRIC_GROUPS } from '../metric-catalog';
 import { fmtValue, shortAttrKey } from '../lib/format';
-import { AttrChip } from '../ui/common';
-import { DimensionBlock } from '../views/task-detail';
+import { AttrChip, DimensionBlock } from './common';
 
 export function SignalValueCard({ metric, task, charts, band }) {
     const sampled = (task.signals || [])

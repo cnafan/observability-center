@@ -981,14 +981,6 @@ html.dark .obs-sig-val { color: #93c5fd; }
 }
 
 /* ---------- Metric 页签（Prometheus 式信息架构，系统现有样式） ---------- */
-.obs-prom-toolbar { margin-top: 0; }
-
-.obs-prom-toolbar-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
 
 .obs-prom-input {
     flex: 1 1 300px;
@@ -1213,8 +1205,6 @@ html.dark .obs-prom-row-sel { background: rgba(59, 130, 246, 0.14); }
     height: 3px;
     border-radius: 2px;
 }
-
-.obs-collection-row { margin: 10px 0 14px; }
 
 html.dark .obs-chart { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 
