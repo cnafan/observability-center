@@ -1373,26 +1373,58 @@ html.dark .obs-idchip-copied { color: #4ade80; }
 
 .obs-tree-signals-label { font-size: 12px; opacity: 0.55; flex: 0 0 auto; }
 
-/* ---------- Trace/Log 左右分栏 + 右侧属性查看器 ---------- */
+/* ---------- Trace/Log 左右分栏 + 右侧属性查看器（页签锁定高度后两栏各自独立滚动） ---------- */
 .obs-split {
     display: grid;
     grid-template-columns: minmax(0, 8fr) minmax(280px, 4fr);
     gap: 12px;
-    align-items: start;
+    min-height: 0;
 }
 
 @media (max-width: 1120px) {
     .obs-split { grid-template-columns: 1fr; }
 }
 
-.obs-split-left { min-width: 0; }
+/* 左列表：自带滚动条，不再随整页滚走 */
+.obs-split-left { min-width: 0; min-height: 0; overflow-y: auto; }
 
+/* 右侧属性查看器：内部滚动，点选左侧行后详情恒在视口内。
+   原 position: sticky 方案因 .obs-dim 的 overflow-x:auto 成为其滚动容器而失效，已废弃。 */
 .obs-attrinspector {
-    position: sticky;
-    top: 10px;
+    min-height: 0;
+    overflow-y: auto;
 }
 
 .obs-attrinspector .obs-span-attrtable td { padding: 5px 8px; }
+
+/* trace/log 页签锁定整页高度：滚动下沉到左右两栏（.obs-body-locked 由 task-detail.jsx 按页签态添加） */
+.obs-body-locked { overflow-y: hidden; display: flex; flex-direction: column; }
+.obs-body-locked .obs-detail-layout { flex: 1 1 auto; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+.obs-body-locked .obs-topo { align-self: start; }
+.obs-body-locked .obs-dim {
+    display: flex;
+    flex-direction: column;
+    overflow-x: auto;
+    overflow-y: hidden;
+    min-height: 0;
+}
+.obs-body-locked .obs-dim > .obs-split,
+.obs-body-locked .obs-dim > .obs-dimblock { flex: 1 1 auto; min-height: 0; }
+/* Trace 页签的 DimensionBlock 包裹层参与高度链（直接子级选择器，不影响 Log 左栏内部区块） */
+.obs-body-locked .obs-dim > .obs-dimblock { display: flex; flex-direction: column; overflow: hidden; }
+.obs-body-locked .obs-dim > .obs-dimblock > .obs-split { flex: 1 1 auto; min-height: 0; }
+
+@media (max-width: 1120px) {
+    /* 窄屏单列：回退为整页自然滚动 */
+    .obs-body-locked { overflow-y: auto; display: block; }
+    .obs-body-locked .obs-detail-layout { grid-template-rows: none; }
+    .obs-body-locked .obs-dim { display: block; overflow-y: visible; }
+    .obs-body-locked .obs-dim > .obs-dimblock { display: block; overflow: visible; }
+    .obs-body-locked .obs-dim > .obs-split,
+    .obs-body-locked .obs-dim > .obs-dimblock,
+    .obs-body-locked .obs-dim > .obs-dimblock > .obs-split { flex: none; }
+    .obs-split-left, .obs-attrinspector { overflow-y: visible; }
+}
 
 .obs-logline {
     margin-bottom: 2px;
@@ -1425,6 +1457,11 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
     flex: 1 1 auto;
     min-width: 0;
     word-break: break-all;
+    /* 长内容（如大 JSON）最多展示 2 行，全文在右侧详情的 Body 区块查看 */
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
 
 .obs-log-attrbtn {
@@ -1440,6 +1477,19 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
 }
 
 .obs-log-attrbtn:hover { opacity: 1; border-color: #2563eb; }
+
+/* Log 详情 Body 区块：JSON 美化 + 折叠展开（max-height 与 inspector.jsx 的 BODY_COLLAPSE_MAX_PX 同步为 200px） */
+.obs-logbody { margin: 10px 0 0; }
+.obs-logbody-clip { max-height: 200px; overflow: hidden; }
+.obs-logbody-clip-open { max-height: none; }
+.obs-logbody-text {
+    margin: 4px 0 0;
+    font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px;
+    white-space: pre-wrap;
+    word-break: break-all;
+}
+.obs-logbody-toggle { margin-top: 6px; }
 
 .obs-span-attrs {
     margin: 4px 0 10px;
@@ -1947,7 +1997,7 @@ html.dark .tobs-card-foot {
 .obs-mcard-body { display: flex; flex-direction: column; gap: 6px; }
 html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 
-/* ---- Trace 树折叠 + Span 关联日志跳转（P3） ---- */
+/* ---- Trace 树折叠 + Span 关联日志（spanID 筛选跳转） ---- */
 .obs-tree-treetoggle {
     padding: 1px 6px;
     font-size: 11px;
@@ -1955,7 +2005,5 @@ html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba
     color: rgba(127, 127, 127, 0.95);
     border-color: rgba(127, 127, 127, 0.35);
 }
-.obs-logline-focus { background: rgba(37, 99, 235, 0.14); outline: 1px solid rgba(37, 99, 235, 0.45); border-radius: 6px; }
 .obs-spanlogs { margin-top: 10px; }
 .obs-spanlogs-body { font-size: 12px; overflow-wrap: anywhere; }
-html.dark .obs-logline-focus { background: rgba(37, 99, 235, 0.22); }

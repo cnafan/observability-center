@@ -1,7 +1,19 @@
-import React from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtMs, fmtTime } from '../lib/format';
+
+// Body 折叠阈值(px)，与 index.css 中 .obs-logbody-clip 的 max-height 保持一致
+const BODY_COLLAPSE_MAX_PX = 200;
+
+/** body 展示文本：内容为合法 JSON 对象/数组时按 2 空格缩进美化，否则原样展示。 */
+function formatLogBody(raw) {
+    try {
+        const v = JSON.parse(raw);
+        if (v && typeof v === 'object') return JSON.stringify(v, null, 2);
+    } catch (e) { /* 非 JSON：原样展示 */ }
+    return raw;
+}
 
 export function AttrInspector({ sel, onJumpToLog = null }) {
     const attrs = sel?.attrs || {};
@@ -12,6 +24,16 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const startAbs = spanRef && sel.traceStartISO
         ? new Date(Date.parse(sel.traceStartISO) + (spanRef.startOffsetMs || 0))
         : null;
+    const logBody = sel?.kind === 'log' ? sel.logRef?.body : null;
+    const bodyText = logBody ? formatLogBody(String(logBody)) : '';
+    const bodyRef = useRef(null);
+    const [bodyOpen, setBodyOpen] = useState(false);
+    const [bodyOverflow, setBodyOverflow] = useState(false);
+    useEffect(() => {
+        // 切换日志时回到收起态；内容高度超过折叠阈值才显示展开按钮
+        setBodyOpen(false);
+        setBodyOverflow(!!bodyRef.current && bodyRef.current.scrollHeight > BODY_COLLAPSE_MAX_PX);
+    }, [bodyText]);
     return (
         <div className="obs-panel obs-attrinspector">
             <div className="obs-prom-panel-head">
@@ -21,7 +43,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
                     </span>
                 </div>
-                {sel?.id && <IdChip id={sel.id} prefix={sel.kind === 'span' ? 'spanID' : 'log'} tone={sel.kind === 'span' ? 'indigo' : 'blue'} />}
+                {sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone={sel.kind === 'span' ? 'indigo' : 'blue'}/>}
             </div>
             {spanRef && (
                 <div className="obs-spanmeta">
@@ -53,31 +75,31 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
             )}
             {spanRef && spanLogs.length > 0 && (
                 <div className="obs-spanlogs">
-                    <div className="obs-prom-panel-title">
-                        <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
-                        <span className="obs-prom-panel-sub">
-                            {onJumpToLog ? '点击「前往 Log 页」跳转到日志页并定位该条日志' : 'log.spanID ↔ span.spanID 关联'}
-                        </span>
+                    <div className="obs-prom-panel-head">
+                        <div className="obs-prom-panel-title">
+                            <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
+                            <span className="obs-prom-panel-sub">
+                                {onJumpToLog ? '点击「查看全部日志」在 Log 页按 spanID 筛选该 Span 的全部日志' : 'log.spanID ↔ span.spanID 关联'}
+                            </span>
+                        </div>
+                        {onJumpToLog && (
+                            <button
+                                type="button"
+                                className="obs-btn"
+                                onClick={() => onJumpToLog(spanRef)}
+                                title="在 Log 页按 spanID 筛选展示该 Span 的全部日志"
+                            >
+                                查看全部日志
+                            </button>
+                        )}
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>日志 ID</th><th>内容</th><th /></tr></thead>
+                        <thead><tr><th>级别</th><th>内容</th></tr></thead>
                         <tbody>
-                            {spanLogs.map((l) => (
-                                <tr key={l._index ?? l.body}>
-                                    <td className="obs-prom-mono">log-{l._index ?? '?'}</td>
+                            {spanLogs.map((l, i) => (
+                                <tr key={i}>
+                                    <td className={`obs-prom-mono ${l.severity === 'ERROR' ? 'obs-log-err' : ''}`}>{l.severity}</td>
                                     <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
-                                    <td>
-                                        {onJumpToLog && (
-                                            <button
-                                                type="button"
-                                                className="obs-btn obs-tree-logbtn"
-                                                onClick={() => onJumpToLog(l)}
-                                                title="跳转到 Log 页并定位该条日志"
-                                            >
-                                                前往 Log 页
-                                            </button>
-                                        )}
-                                    </td>
                                 </tr>
                             ))}
                         </tbody>
@@ -98,6 +120,25 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                 </table>
             )}
             {sel && keys.length === 0 && <span className="obs-sig-none">该记录无属性</span>}
+            {sel?.kind === 'log' && bodyText && (
+                <div className="obs-logbody">
+                    <div className="obs-prom-panel-title">
+                        <span className="obs-prom-expr">Body</span>
+                    </div>
+                    <div className={bodyOpen ? 'obs-logbody-clip obs-logbody-clip-open' : 'obs-logbody-clip'}>
+                        <pre ref={bodyRef} className="obs-logbody-text">{bodyText}</pre>
+                    </div>
+                    {bodyOverflow && (
+                        <button
+                            type="button"
+                            className="obs-btn obs-logbody-toggle"
+                            onClick={() => setBodyOpen((v) => !v)}
+                        >
+                            {bodyOpen ? '收起' : '展开'}
+                        </button>
+                    )}
+                </div>
+            )}
             {!sel && <span className="obs-sig-none">未选择属性对象</span>}
         </div>
     );
