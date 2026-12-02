@@ -133,13 +133,14 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
             completionAttributes.put("gen_ai.agent.name", localAgentName);
             completionAttributes.put("substep.name", skill);
             completionAttributes.put("substep.status", "completed");
+            completionAttributes.put("substep.automated", true);
             completionAttributes.put("workflow.step.name", step);
             observe.log("substep", LogSeverity.INFO, "Local agent substep completed: " + skill,
                     completionAttributes, substep);
             Map<String, Object> metricAttributes = Map.of("gen_ai.agent.name", localAgentName, "substep.status", "success");
             observe.metric("substep.duration", (System.nanoTime() - started) / 1_000_000.0, metricAttributes);
             observe.metric("substep.count", 1, metricAttributes);
-            substep.attributes(Map.of("substep.status", "completed"));
+            substep.attributes(Map.of("substep.status", "completed", "substep.automated", true));
             substep.ok();
             String result = Case2BusinessScenario.responseFor(localAgentName, step, skill);
             return CompletableFuture.completedFuture(SendMessageResult.builder().taskState("TASK_STATE_COMPLETED")
