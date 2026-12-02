@@ -50,6 +50,16 @@ final class ComplaintControlPoint implements ControlPoint {
     }
 
     @Override
+    public Boolean workflowAutomated(boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
+    public Boolean stepAutomated(String stepName, boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
     public CompletableFuture<MessageContent> onTask(TaskRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             String instruction = Case2BusinessScenario.enrichInstruction(

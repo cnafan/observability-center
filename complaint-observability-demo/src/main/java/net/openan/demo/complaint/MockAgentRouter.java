@@ -444,11 +444,16 @@ final class MockAgentRouter {
                     Map.of("gen_ai.agent.name", agentName, "substep.name", skill, "substep.status", "running"), substep);
             SendMessageResult result = process(agentName, step, skill, prompt, runId, substep, attributes, started, content);
             boolean success = result.getFailureCode() == null;
-            substep.attributes(Map.of("substep.status", success ? "completed" : "failed"));
+            if (success) substep.attributes(Map.of("substep.status", "completed", "substep.automated", true));
+            else substep.attributes(Map.of("substep.status", "failed"));
+            Map<String, Object> completedAttributes = new LinkedHashMap<>();
+            completedAttributes.put("gen_ai.agent.name", agentName);
+            completedAttributes.put("substep.name", skill);
+            completedAttributes.put("substep.status", success ? "completed" : "failed");
+            if (success) completedAttributes.put("substep.automated", true);
             observe.log("substep", success ? LogSeverity.INFO : LogSeverity.ERROR,
                     success ? "Remote agent substep completed: " + skill : result.getFailureMessage(),
-                    Map.of("gen_ai.agent.name", agentName, "substep.name", skill,
-                            "substep.status", success ? "completed" : "failed"), substep);
+                    completedAttributes, substep);
             if (success) substep.ok(); else substep.error();
             return result;
         }

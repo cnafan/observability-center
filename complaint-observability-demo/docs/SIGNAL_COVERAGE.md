@@ -169,3 +169,9 @@ Invoke-RestMethod `
 Invoke-RestMethod 'http://127.0.0.1:19200/a2at-logs-v2/_mapping'
 Invoke-RestMethod 'http://127.0.0.1:19200/a2at-logs-v2/_count'
 ```
+
+### 自动化状态与事件名称
+
+成功完成的四进程模拟场景没有人工介入：workflow 结束时标记 `workflow.automated=true`，已完成的 step 和 substep 标记对应的 `automated=true`。失败并不等于转人工，Demo 对失败或未知状态不填写该字段；如果业务真实发生人工介入，应由业务侧提供 `false`。只有 workflow 自动化状态作为 workflow 指标维度，step 和 substep 状态仅用于 Trace 和日志。
+
+日志事件名使用 OpenTelemetry LogRecord 的 `EventName`，Data Prepper 2.17.0 将其存为 OpenSearch 顶层 `eventName`；查询服务继续兼容旧日志的 `attributes.event.name`。升级采集组件前不要部署移除了重复属性的 SDK。
