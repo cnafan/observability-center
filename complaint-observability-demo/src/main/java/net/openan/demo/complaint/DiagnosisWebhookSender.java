@@ -65,10 +65,8 @@ final class DiagnosisWebhookSender {
         Map<String, Object> attributes = new LinkedHashMap<>();
         attributes.put("task_id", result.a2aTaskId());
         attributes.put("context_id", result.a2aContextId());
-        attributes.put("workflow.task_id", result.taskId());
         attributes.put("push_notification.event_kind", "statusUpdate");
         attributes.put("transport", "HTTP+JSON");
-        Case2BusinessScenario.diagnosisWebhookAttributes().forEach(attributes::put);
         try (var span = observe.trace("SendPushNotification", SignalKind.CLIENT, attributes);
              var scope = span.makeCurrent()) {
             try {

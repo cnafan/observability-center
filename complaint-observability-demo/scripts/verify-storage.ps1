@@ -126,7 +126,9 @@ function Get-TraceVerification {
     $substepParentFailures = @(
         foreach ($substep in $substepSpans) {
             $parent = $spanById[[string]$substep.parentSpanId]
-            if ($null -eq $parent -or $parent.name -notlike 'step.*' -or $parent.serviceName -ne $substep.serviceName) {
+            $localStep = $null -ne $parent -and $parent.name -like 'step.*' -and $parent.serviceName -eq $substep.serviceName
+            $remoteServer = $null -ne $parent -and $parent.name -eq 'SendMessage' -and $parent.kind -eq 2 -and $parent.serviceName -eq $substep.serviceName
+            if (-not ($localStep -or $remoteServer)) {
                 [ordered]@{
                     spanId = $substep.spanId
                     name = $substep.name
@@ -268,6 +270,25 @@ function Get-TraceVerification {
     $streamLinked = if ($Case -eq 'diagnosis-failed') { $streamClients.Count -eq 0 -and $streamServers.Count -eq 0 } else {
         $streamClients.Count -eq 1 -and $streamServers.Count -eq 1 -and $streamServers[0].parentSpanId -eq $streamClients[0].spanId
     }
+    $streamChildrenPresent = if ($Case -eq 'diagnosis-failed') { $true } else {
+        $validChildren = $streamLinked
+        foreach ($stream in @($streamClients) + @($streamServers)) {
+            foreach ($childName in @('SendStreamingMessage-event', 'SendStreamingMessage-end')) {
+                $children = @($spans | Where-Object {
+                    $_.name -eq $childName -and $_.serviceName -eq $stream.serviceName -and
+                    $_.kind -eq $stream.kind -and $_.parentSpanId -eq $stream.spanId
+                })
+                if ($children.Count -eq 0) { $validChildren = $false }
+                if ($childName -eq 'SendStreamingMessage-event' -and @($children | Where-Object {
+                    $_.attributes.ContainsKey('gen_ai.agent.a2a.streaming-event')
+                }).Count -eq 0) { $validChildren = $false }
+                if ($childName -eq 'SendStreamingMessage-end' -and @($children | Where-Object {
+                    $_.attributes.ContainsKey('gen_ai.agent.a2a.response')
+                }).Count -eq 0) { $validChildren = $false }
+            }
+        }
+        $validChildren
+    }
     $authorizationPresent = $Case -eq 'diagnosis-failed' -or $missingAuthorizationStages.Count -eq 0
     $valid = $spans.Count -gt 0 `
         -and $traceIds.Count -eq 1 `
@@ -287,6 +308,7 @@ function Get-TraceVerification {
         -and $notificationsPresent `
         -and $pushSpans.Count -eq 1 `
         -and $streamLinked `
+        -and $streamChildrenPresent `
         -and $authorizationPresent
     return [pscustomobject]@{
         valid = $valid
@@ -319,6 +341,7 @@ function Get-TraceVerification {
         notificationsPresent = $notificationsPresent
         pushNotificationCount = $pushSpans.Count
         streamLinked = $streamLinked
+        streamChildrenPresent = $streamChildrenPresent
         authorizationPresent = $authorizationPresent
         missingAuthorizationStages = $missingAuthorizationStages
         spans = $spans

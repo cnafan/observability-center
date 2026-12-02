@@ -203,7 +203,6 @@ final class MockAgentRouter {
                 Map<String, Object> responseAttributes = new LinkedHashMap<>();
                 responseAttributes.put("response", A2AObservationAttributes.response(result));
                 String responseIndex = Case2BusinessScenario.responseMessageIndex(agentName, step, skill);
-                if (responseIndex != null) responseAttributes.put("story.response.index", responseIndex);
                 server.attributes(responseAttributes);
                 if (result.getFailureCode() == null) {
                     server.ok();
@@ -217,7 +216,7 @@ final class MockAgentRouter {
                         result.getFailureCode() == null
                                 ? responseText(result, skill)
                                 : result.getFailureMessage(),
-                        messageAttributes(metadata, skill, step, responseIndex),
+                        messageAttributes(metadata, skill, step),
                         server);
                 try (var scope = server.makeCurrent()) {
                     Map<String, Object> taskLogAttributes = new LinkedHashMap<>(
@@ -293,7 +292,6 @@ final class MockAgentRouter {
     String extension = String.valueOf(metadata.getOrDefault("demo.extension.name", "task-t"));
     Map<String, Object> attributes = new LinkedHashMap<>();
     attributes.put("extension.name", extension);
-    A2AObservationAttributes.addWorkflowAttributes(attributes, metadata);
     switch (extension) {
       case "negotiation-t" -> A2AObservationAttributes.addNegotiation(attributes, metadata);
       case "authorization-t" -> {
@@ -310,9 +308,8 @@ final class MockAgentRouter {
     }
 
     private static Map<String, Object> messageAttributes(
-            Map<String, Object> metadata, String skill, String step, String responseIndex) {
+            Map<String, Object> metadata, String skill, String step) {
         Map<String, Object> attributes = new LinkedHashMap<>(extensionAttributes(metadata, skill, step));
-        if (responseIndex != null) attributes.put("story.response.index", responseIndex);
         return attributes;
     }
 
@@ -500,7 +497,6 @@ final class MockAgentRouter {
             accepted.put("negotiation.max_rounds", 3L);
             accepted.put("negotiation.performative", "accept");
             accepted.put("negotiation.result", "accepted");
-            accepted.put("story.response.index", "7");
             observe.log("message", LogSeverity.INFO, "West received diagnosis details: " + result.getText(), accepted, parent);
             observe.metric("negotiation.rounds", 1, Map.of("negotiation.id", negotiationId, "negotiation.result", "accepted"));
             observe.metric("negotiation.count", 1, Map.of("negotiation.result", "accepted"));

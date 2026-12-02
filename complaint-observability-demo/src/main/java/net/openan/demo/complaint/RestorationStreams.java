@@ -65,7 +65,7 @@ final class RestorationStreams {
         Case2BusinessScenario.streamAttributes(skill).forEach(attributes::put);
         attributes.put("response", A2AObservationAttributes.artifactUpdateResponse(stage, append, lastChunk, 1));
         try (ObservationSpan event = stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
-                attributes, stream.parent())) {
+                A2AObservationAttributes.streamChildAttributes(attributes, true), stream.parent())) {
             Map<String, Object> metadata = new java.util.LinkedHashMap<>();
             metadata.put("demo.stage", stage);
             metadata.put("demo.run_id", runId);
@@ -105,14 +105,14 @@ final class RestorationStreams {
         statusEvent.put("protocol.version", org.a2aproject.sdk.spec.AgentInterface.CURRENT_PROTOCOL_VERSION);
         statusEvent.put("response", A2AObservationAttributes.responseTaskState(taskState, success));
         try (ObservationSpan event = stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
-                statusEvent, stream.parent())) {
+                A2AObservationAttributes.streamChildAttributes(statusEvent, true), stream.parent())) {
             if (success) event.ok(); else event.error();
         }
         Map<String, Object> endAttributes = new java.util.LinkedHashMap<>(stream.attributes());
         endAttributes.put("task.status.state", taskState);
         endAttributes.put("response", A2AObservationAttributes.responseTaskState(taskState, success));
         try (ObservationSpan end = stream.observe().trace("SendStreamingMessage-end", SignalKind.SERVER,
-                endAttributes, stream.parent())) {
+                A2AObservationAttributes.streamChildAttributes(endAttributes, false), stream.parent())) {
             if (success) end.ok(); else end.error();
         }
     }
