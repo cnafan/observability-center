@@ -31,7 +31,7 @@
 
 ### 离线运行
 
-首次运行前需要将锁定的 Observability SDK 和 Workflow Engine 安装到本地 Maven 仓库。Workflow Engine 尚未适配 SDK 的短信号名称，初始化脚本会对锁定版本应用 `patches/workflow-engine-short-signals.patch`；Linux 手动构建时也需先在引擎仓库应用该补丁。`bootstrap.ps1` 按 `sdk-lock.json` 下载并依次构建两者；Workflow Engine 暂时锁定到 [PR #109](https://github.com/project-openan/workflow-engine-sdk-java/pull/109) 的 fork 提交。
+首次运行前需要将锁定的 Observability SDK 和 Workflow Engine 安装到本地 Maven 仓库。Workflow Engine 尚未适配 SDK 的短信号名称，初始化脚本会对锁定版本应用 `patches/workflow-engine-short-signals.patch`；Linux 手动构建时也需先在引擎仓库应用该补丁。`bootstrap.ps1` 按 `sdk-lock.json` 下载并依次构建两者。锁定的引擎基于上游 main，补丁适用于该锁定提交。
 
 ```powershell
 Set-Location <observability-center-clone>\complaint-observability-demo
@@ -73,7 +73,7 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 四进程模式中，WAIMO 通过 `SendMessage` 下发诊断任务并接收任务已受理的响应；Transport 运行诊断阶段，使用预配置的 WAIMO webhook 推送模拟诊断结果。WAIMO 收到成功回调后使用 `SendStreamingMessage` 下发抢通任务，Transport 在实际 SSE 流中依次返回抢通方案和抢通结果。回调地址默认是 WAIMO 的 `demo.waimo.url` 加 `/callbacks/diagnosis`，可通过 Transport 进程的 `demo.diagnosis.webhook` 属性预配置；订阅过程不属于此 Demo 工作流。West 在诊断期间仍通过 `SendMessage` 与 Transport 协商缺失信息，授权请求通过 `SendMessage` 发往选定的 OMC。模拟 SLA 验证结果仍通过 Notification-T 消息上报。
 
-流式 `-event`、`-end` 信号由 SDK 以独立 Trace 和 Span Link 关联流调用；在 Jaeger 中可按相应操作名查找并查看 Links。诊断和抢通的业务内容为模拟数据。接收 webhook 的地址只用于本地演示，跨环境使用需要配置实际可达的地址和认证。
+流式 `-event`、`-end` 信号作为对应客户端或服务端流调用 Span 的子节点。诊断和抢通的业务内容为模拟数据。接收 webhook 的地址只用于本地演示，跨环境使用需要配置实际可达的地址和认证。业务字段保留在普通业务日志，结构化 Span 和信号日志使用 SDK 支持的属性。
 
 四个独立 JVM 的演示入口：
 

@@ -158,12 +158,6 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                         EventKind response = transport.sendMessage(params, callContext);
                         Map<String, Object> responseAttributes = new LinkedHashMap<>();
                         responseAttributes.put("response", A2AObservationAttributes.response(response));
-                        Map<String, Object> metadata = params.message() == null || params.message().metadata() == null
-                                ? Map.of() : params.message().metadata();
-                        String responseIndex = Case2BusinessScenario.responseMessageIndex(agentCard.name(),
-                                String.valueOf(metadata.getOrDefault("demo.step", "")),
-                                String.valueOf(metadata.getOrDefault("demo.skill", "")));
-                        if (responseIndex != null) responseAttributes.put("story.response.index", responseIndex);
                         clientSpan.attributes(responseAttributes);
                         addResponseEvent(events, eventSink, response);
                         clientSpan.ok();
@@ -324,7 +318,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             String terminalState = terminalState(events);
             span.attributes(Map.of("response", A2AObservationAttributes.responseTaskState(terminalState, true)));
             try (ObservationSpan end = observe.trace("SendStreamingMessage-end", SignalKind.CLIENT,
-                    Map.of("task.status.state", terminalState), span)) {
+                    Map.of("response", A2AObservationAttributes.responseTaskState(terminalState, true)), span)) {
                 end.ok();
             }
             span.ok();
@@ -334,7 +328,8 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                     "response", A2AObservationAttributes.responseTaskState("failed", false)));
             span.error(error);
             try (ObservationSpan end = observe.trace("SendStreamingMessage-end", SignalKind.CLIENT,
-                    Map.of("error.type", error.getClass().getSimpleName(), "task.status.state", "failed"), span)) {
+                    Map.of("error.type", error.getClass().getSimpleName(),
+                            "response", A2AObservationAttributes.responseTaskState("failed", false)), span)) {
                 end.error(error);
             }
             throw error;
@@ -376,7 +371,6 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
     private static void addExtensionAttributes(Map<String, Object> attributes, Map<String, Object> metadata) {
         String extension = String.valueOf(metadata.getOrDefault("demo.extension.name", "task-t"));
         attributes.put("extension.name", extension);
-        A2AObservationAttributes.addWorkflowAttributes(attributes, metadata);
         String skill = String.valueOf(metadata.getOrDefault("demo.skill", "unknown"));
         if ("negotiation-t".equals(extension)) {
             A2AObservationAttributes.addNegotiation(attributes, metadata);

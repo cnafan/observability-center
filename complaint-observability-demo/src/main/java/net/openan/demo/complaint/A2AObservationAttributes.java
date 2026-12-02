@@ -75,7 +75,6 @@ final class A2AObservationAttributes {
             replaceText(attributes, "context_id", artifactUpdate.contextId());
             Artifact artifact = artifactUpdate.artifact();
             if (artifact != null) {
-                addWorkflowAttributes(attributes, artifact.metadata());
                 addText(attributes, "artifact.name", artifact.name());
                 if (artifact.parts() != null) attributes.put("parts.number", (long) artifact.parts().size());
             }
@@ -97,7 +96,7 @@ final class A2AObservationAttributes {
             if (message.role() != null) addText(attributes, "role", message.role().toString());
             if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
         }
-        return attributes;
+        return streamChildAttributes(attributes, true);
     }
 
     private static Map<String, Object> fromMessage(String agentName, Message message) {
@@ -112,7 +111,6 @@ final class A2AObservationAttributes {
         List<String> extensions = message.extensions();
         if (extensions != null && !extensions.isEmpty()) addText(attributes, "extensions", String.join(",", extensions));
         if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
-        addWorkflowAttributes(attributes, message.metadata());
         Map<String, Object> request = new LinkedHashMap<>();
         request.put("kind", "message");
         if (message.role() != null) request.put("role", message.role().toString());
@@ -189,12 +187,10 @@ final class A2AObservationAttributes {
         attributes.put("extension.name", "task-t");
         addText(attributes, "task.type", ComplaintTaskSemantics.taskType(metadata));
         addText(attributes, "task.object", ComplaintTaskSemantics.taskObject(metadata));
-        addWorkflowAttributes(attributes, metadata);
     }
 
     static void addNegotiation(Map<String, Object> attributes, Map<String, Object> metadata) {
         attributes.put("extension.name", "negotiation-t");
-        addWorkflowAttributes(attributes, metadata);
         for (String key : List.of("negotiation.id", "negotiation.performative", "negotiation.result")) {
             addText(attributes, key, string(metadata, "demo." + key));
         }
@@ -213,6 +209,20 @@ final class A2AObservationAttributes {
                 attributes.put(key.substring("demo.".length()), value);
             }
         });
+    }
+
+    /** Streaming child spans use A2A event attributes, not extension or business attributes. */
+    static Map<String, Object> streamChildAttributes(Map<String, Object> attributes, boolean event) {
+        var allowed = new java.util.HashSet<>(List.of("operation.name", "task_id", "context_id", "message_id",
+                "role", "extensions", "parts.number", "config_id", "request", "response", "error.type",
+                "gen_ai.provider.name", "gen_ai.operation.name", "gen_ai.agent.name", "gen_ai.agent.id",
+                "gen_ai.agent.version", "transport", "protocol.version", "gen_ai.response.model",
+                "usage.input_tokens", "usage.output_tokens"));
+        if (event) allowed.addAll(List.of("streaming-event", "task.status.state", "artifact.name",
+                "artifact.append", "artifact.last_chunk"));
+        Map<String, Object> result = new LinkedHashMap<>(attributes);
+        result.keySet().retainAll(allowed);
+        return result;
     }
 
     private static String string(Map<String, Object> metadata, String key) {

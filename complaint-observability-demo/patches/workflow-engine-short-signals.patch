@@ -1,21 +1,21 @@
 diff --git a/workflow-engine/src/main/java/dev/openan/workflow/engine/observability/WorkflowObservability.java b/workflow-engine/src/main/java/dev/openan/workflow/engine/observability/WorkflowObservability.java
-index b4f6d95..399bf3b 100644
+index edbc5da..629ab41 100644
 --- a/workflow-engine/src/main/java/dev/openan/workflow/engine/observability/WorkflowObservability.java
 +++ b/workflow-engine/src/main/java/dev/openan/workflow/engine/observability/WorkflowObservability.java
-@@ -47 +47 @@ public final class WorkflowObservability {
+@@ -51 +51 @@ public final class WorkflowObservability {
 -        observe.trace("a2at.workflow", SignalKind.INTERNAL, workflowAttributes("running"));
 +        observe.trace("workflow", SignalKind.INTERNAL, workflowAttributes("running"));
-@@ -49 +49 @@ public final class WorkflowObservability {
+@@ -53 +53 @@ public final class WorkflowObservability {
 -        "gen_ai.agent.a2at.workflow",
 +        "workflow",
-@@ -61,2 +61,2 @@ public final class WorkflowObservability {
+@@ -65,2 +65,2 @@ public final class WorkflowObservability {
 -        observe.trace("a2at.step." + name, SignalKind.INTERNAL, attributes, workflowSpan);
 -    observe.log("gen_ai.agent.a2at.step", LogSeverity.INFO, "step started", attributes, span);
 +        observe.trace("step." + name, SignalKind.INTERNAL, attributes, workflowSpan);
 +    observe.log("step", LogSeverity.INFO, "step started", attributes, span);
-@@ -74 +74 @@ public final class WorkflowObservability {
+@@ -78 +78 @@ public final class WorkflowObservability {
 -        "gen_ai.agent.a2at.step",
 +        "step",
-@@ -117 +117 @@ public final class WorkflowObservability {
+@@ -121 +121 @@ public final class WorkflowObservability {
 -        "gen_ai.agent.a2at.workflow",
 +        "workflow",

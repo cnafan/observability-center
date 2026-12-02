@@ -79,10 +79,10 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
         attributes.put("gen_ai.agent.name", localAgentName);
         attributes.put("substep.name", skill);
         attributes.put("substep.status", "running");
-        A2AObservationAttributes.addWorkflowAttributes(attributes, metadata);
         try (ObservationSpan substep = observe.trace("substep." + spanSegment(skill), SignalKind.INTERNAL, attributes)) {
             try (var scope = substep.makeCurrent()) {
                 Map<String, Object> logAttributes = new java.util.LinkedHashMap<>(attributes);
+                A2AObservationAttributes.addWorkflowAttributes(logAttributes, metadata);
                 logAttributes.put("run_id", runId);
                 logAttributes.put("agent", localAgentName);
                 logAttributes.put("step", step);
@@ -130,7 +130,6 @@ final class LocalTaskWorkflowEngineClient implements WorkflowEngineClient {
                 }
             }
             Map<String, Object> completionAttributes = new java.util.LinkedHashMap<>();
-            A2AObservationAttributes.addWorkflowAttributes(completionAttributes, metadata);
             completionAttributes.put("gen_ai.agent.name", localAgentName);
             completionAttributes.put("substep.name", skill);
             completionAttributes.put("substep.status", "completed");
