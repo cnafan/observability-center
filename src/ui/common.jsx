@@ -4,11 +4,22 @@ import { SPAN_KIND_LABELS } from '../lib/constants';
 import { fmtMs } from '../lib/format';
 
 export function StatusPill({ status }) {
-    const ok = status !== 'error';
+    const ok = status !== 'error' && status !== 'failed';
     return (
         <span className={`obs-pill ${ok ? 'obs-pill-ok' : 'obs-pill-err'}`}>
             {ok ? '成功' : '失败'}
         </span>
+    );
+}
+
+/** 业务指标 KPI 卡片（label / value / cls 颜色 / sub 子文本），全页面复用。 */
+export function BizKpi({ label, value, cls, sub }) {
+    return (
+        <div className="obs-biz-kpi">
+            <div className="obs-biz-kpi-label">{label}</div>
+            <div className={`obs-biz-kpi-value ${cls || ''}`}>{value}</div>
+            {sub && <div className="obs-biz-kpi-sub">{sub}</div>}
+        </div>
     );
 }
 

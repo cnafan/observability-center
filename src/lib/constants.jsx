@@ -1,3 +1,4 @@
+import React from 'react';
 import { fmtMs } from '../lib/format';
 import { LangfuseMark } from '../ui/icons';
 

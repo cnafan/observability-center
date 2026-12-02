@@ -674,6 +674,27 @@ html.dark .obs-col-resizer:active { background: rgba(59, 130, 246, 0.22); }
 
 .obs-pill-ok { color: #16a34a; background: rgba(34, 197, 94, 0.12); border-color: rgba(34, 197, 94, 0.4); }
 .obs-pill-err { color: #dc2626; background: rgba(239, 68, 68, 0.12); border-color: rgba(239, 68, 68, 0.4); }
+.obs-pill-warn { color: #d97706; background: rgba(245, 158, 11, 0.12); border-color: rgba(245, 158, 11, 0.4); }
+.obs-pill-info { color: #2563eb; background: rgba(37, 99, 235, 0.12); border-color: rgba(37, 99, 235, 0.4); }
+.obs-pill-neutral { color: #64748b; background: rgba(100, 116, 139, 0.12); border-color: rgba(100, 116, 139, 0.35); }
+.obs-pill-sm { padding: 1px 7px; font-size: 11px; line-height: 1.5; }
+
+.obs-section-title { font-size: 12.5px; font-weight: 800; margin: 14px 0 6px; }
+.obs-section-title:first-child { margin-top: 0; }
+
+.obs-type-cards { grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); }
+.obs-type-card-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.obs-type-card-title { font-size: 13px; font-weight: 800; }
+.obs-type-card-rows { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
+.obs-type-card-rows b { font-variant-numeric: tabular-nums; }
+
+.obs-biz-table .num { text-align: right; }
+.obs-biz-table tbody tr.selectable { cursor: pointer; }
+.obs-biz-table tbody tr.selectable:hover { background: rgba(37, 99, 235, 0.06); }
+.obs-biz-table tbody tr.selected td { background: rgba(37, 99, 235, 0.08); }
+.obs-biz-table tbody tr.selected td:first-child { box-shadow: inset 3px 0 0 #2563eb; }
+html.dark .obs-biz-table tbody tr.selectable:hover { background: rgba(127, 127, 127, 0.14); }
+html.dark .obs-biz-table tbody tr.selected td { background: rgba(59, 130, 246, 0.14); }
 
 .obs-task-go { opacity: 0.45; display: flex; justify-content: center; }
 
@@ -724,6 +745,180 @@ html.dark .obs-task-action-biz:hover { background: rgba(59, 130, 246, 0.18); }
 
 .obs-biz-block { display: flex; flex-direction: column; gap: 10px; }
 
+.obs-biz-grid-center {
+    grid-template-columns: 1fr;
+    justify-items: center;
+}
+
+.obs-biz-grid-center > .obs-biz-block {
+    max-width: 460px;
+    width: 100%;
+}
+
+/* ── Agent 执行指标：左右布局（左 2 行 KPI + 右图表） ─── */
+
+.obs-agent-layout {
+    display: flex;
+    gap: 14px;
+    align-items: stretch;
+    flex-wrap: wrap;
+}
+
+.obs-agent-left {
+    flex: 0 0 56%;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+
+.obs-agent-kpi-row {
+    margin-bottom: 0;
+}
+
+.obs-agent-kpi-row-single {
+    grid-template-columns: 1fr;
+}
+
+.obs-agent-chart {
+    flex: 0 0 40%;
+    min-width: 280px;
+    display: flex;
+    align-self: stretch;
+}
+
+.obs-agent-chart > .obs-biz-block {
+    width: 100%;
+}
+
+.obs-agent-chart .obs-prom-histwrap {
+    display: flex;
+    align-items: center;
+    flex: 1 1 auto;
+}
+
+.obs-agent-chart svg.obs-chart-svg {
+    height: 100%;
+    max-height: 100px;
+}
+
+/* ── 业务指标视图 · dimblock / panel / KPI 适配 ─── */
+
+.obs-dimblock { margin-top: 20px; }
+.obs-dimblock:first-child { margin-top: 0; }
+
+.obs-dimblock-head {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    background: rgba(99, 102, 241, 0.1);
+    border-left: 3px solid #6366f1;
+    margin-bottom: 12px;
+}
+
+.obs-dimblock-name { font-size: 14px; font-weight: 800; }
+.obs-dimblock-note { font-size: 12px; opacity: 0.6; }
+html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
+
+.obs-biz-kpi-sub {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    font-size: 12px;
+    opacity: 0.65;
+}
+
+.obs-biz-kpi-value.ok { color: #16a34a; }
+.obs-biz-kpi-value.err { color: #dc2626; }
+.obs-biz-kpi-value.warn { color: #d97706; }
+
+.obs-panel-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    font-size: 13px;
+    font-weight: 800;
+    margin-bottom: 12px;
+}
+
+.obs-panel-title h3 {
+    margin: 0;
+    font-size: 13px;
+    font-weight: 800;
+}
+
+.obs-cell-main { font-weight: 700; font-size: 13px; }
+.obs-cell-sub { font-size: 12px; opacity: 0.6; }
+
+.obs-biz-step-auto { display: flex; justify-content: flex-end; }
+
+.obs-biz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.obs-biz-grid .obs-panel { margin-top: 0; }
+
+/* ── Agent 执行指标：各 Agent 明细 ─── */
+
+.obs-agent-detail {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid rgba(127, 127, 127, 0.18);
+}
+
+.obs-agent-detail:first-of-type {
+    margin-top: 16px;
+}
+
+.obs-agent-detail-head {
+    margin-bottom: 10px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid rgba(127, 127, 127, 0.12);
+}
+
+.obs-agent-detail-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #7c3aed;
+    letter-spacing: 0.2px;
+}
+
+html.dark .obs-agent-detail-title {
+    color: #a78bfa;
+}
+
+html.dark .obs-agent-detail {
+    border-top-color: rgba(127, 127, 127, 0.22);
+}
+
+html.dark .obs-agent-detail-head {
+    border-bottom-color: rgba(127, 127, 127, 0.18);
+}
+
+.obs-bar-err .obs-bar-in { background: #dc2626; }
+
+/* ── 条形图（token 输入/输出占比条，与参考 HTML 一致） ─── */
+
+.obs-bar-track {
+    display: inline-flex;
+    width: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(127, 127, 127, 0.15);
+    overflow: hidden;
+    vertical-align: middle;
+}
+
+.obs-bar { display: block; height: 100%; }
+.obs-bar-in { background: #2563eb; }
+.obs-bar-out { background: #7c3aed; }
+.obs-bar-err .obs-bar-in { background: #dc2626; }
+
+html.dark .obs-bar-track { background: rgba(127, 127, 127, 0.22); }
+html.dark .obs-bar-in { background: #3b82f6; }
+html.dark .obs-bar-out { background: #a78bfa; }
+
 .obs-biz-kv-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
@@ -740,7 +935,7 @@ html.dark .obs-task-action-biz:hover { background: rgba(59, 130, 246, 0.18); }
 
 .obs-biz-step {
     display: grid;
-    grid-template-columns: 22px minmax(80px, 1fr) minmax(90px, 1.1fr) minmax(120px, 1.6fr) 64px;
+    grid-template-columns: 22px minmax(110px, 1fr) minmax(90px, 1.3fr) minmax(54px, max-content) 150px;
     align-items: center;
     gap: 8px;
     font-size: 12px;
@@ -755,6 +950,8 @@ html.dark .obs-task-action-biz:hover { background: rgba(59, 130, 246, 0.18); }
 .obs-biz-step-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obs-biz-step-owner { opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obs-biz-step-track { position: relative; display: block; height: 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.15); overflow: hidden; }
+.obs-biz-step-track > i { display: block; height: 100%; background: #2563eb; border-radius: 4px; }
+.obs-biz-step-track > i.err { background: #dc2626; }
 .obs-biz-step-dur { text-align: right; font-variant-numeric: tabular-nums; opacity: 0.8; }
 
 /* Token 用量 */
@@ -785,6 +982,133 @@ html.dark .obs-biz-kpi,
 html.dark .obs-biz-block { border-color: rgba(127, 127, 127, 0.22); background: rgba(127, 127, 127, 0.08); }
 html.dark .obs-biz-step-track,
 html.dark .obs-biz-bar-track { background: rgba(127, 127, 127, 0.22); }
+
+/* ── 最慢步骤排行榜 ─────────────────────────── */
+
+/* ── workflow 工作流业务指标 大卡片容器 ──────── */
+
+.obs-biz-overview {
+    border: 1px solid rgba(37, 99, 235, 0.2);
+    border-radius: 14px;
+    background: rgba(37, 99, 235, 0.03);
+    padding: 16px 18px 18px;
+    margin-bottom: 14px;
+}
+
+.obs-biz-overview-head {
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid rgba(37, 99, 235, 0.18);
+}
+
+.obs-biz-overview-title {
+    font-size: 15px;
+    font-weight: 800;
+    color: #2563eb;
+    letter-spacing: 0.3px;
+}
+
+html.dark .obs-biz-overview {
+    border-color: rgba(59, 130, 246, 0.28);
+    background: rgba(59, 130, 246, 0.06);
+}
+
+html.dark .obs-biz-overview-head {
+    border-bottom-color: rgba(59, 130, 246, 0.24);
+}
+
+html.dark .obs-biz-overview-title {
+    color: #60a5fa;
+}
+
+/* ── 最慢步骤排行榜 ─────────────────────────── */
+
+.obs-rank-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 220px;
+    overflow-y: auto;
+    padding-right: 4px;
+}
+
+.obs-rank-item {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    background: rgba(127, 127, 127, 0.05);
+    border: 1px solid rgba(127, 127, 127, 0.18);
+}
+
+.obs-rank-item:hover { background: rgba(37, 99, 235, 0.06); }
+.obs-rank-item-err { border-color: rgba(220, 38, 38, 0.32); }
+
+.obs-rank-no {
+    flex: 0 0 22px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    font-weight: 700;
+    background: rgba(127, 127, 127, 0.14);
+    color: inherit;
+    opacity: 0.7;
+}
+
+.obs-rank-no-1 { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+.obs-rank-no-2 { background: rgba(148, 163, 184, 0.18); color: #64748b; }
+.obs-rank-no-3 { background: rgba(217, 119, 6, 0.16); color: #b45309; }
+
+.obs-rank-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+
+.obs-rank-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.obs-rank-name { font-weight: 600; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obs-rank-dur { font-weight: 700; font-variant-numeric: tabular-nums; font-size: 13px; }
+
+.obs-rank-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.obs-rank-owner { font-size: 12px; opacity: 0.7; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.obs-rank-track {
+    position: relative;
+    height: 6px;
+    border-radius: 3px;
+    background: rgba(127, 127, 127, 0.15);
+    overflow: hidden;
+}
+
+.obs-rank-bar {
+    display: block;
+    height: 100%;
+    border-radius: 3px;
+    background: #2563eb;
+    opacity: 0.85;
+    transition: width 0.3s ease;
+}
+
+.obs-rank-bar-err { background: #dc2626; }
+
+html.dark .obs-rank-item { background: rgba(127, 127, 127, 0.08); border-color: rgba(127, 127, 127, 0.22); }
+html.dark .obs-rank-track { background: rgba(127, 127, 127, 0.22); }
+html.dark .obs-rank-bar { background: #3b82f6; }
+html.dark .obs-rank-bar-err { background: #ef4444; }
+html.dark .obs-rank-no { background: rgba(127, 127, 127, 0.18); }
 
 .obs-list-empty {
     grid-column: 1 / -1;
@@ -1096,6 +1420,7 @@ html.dark .obs-prom-input optgroup {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 12px;
     max-width: 920px;
+    margin-bottom: 16px;
 }
 
 @media (max-width: 1000px) {
