@@ -21,6 +21,7 @@ package net.openan.demo.complaint;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import dev.openan.workflow.engine.model.SendMessageResult;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +38,7 @@ import org.a2aproject.sdk.spec.TaskArtifactUpdateEvent;
 import org.a2aproject.sdk.spec.TaskState;
 import org.a2aproject.sdk.spec.TaskStatus;
 import org.a2aproject.sdk.spec.TaskStatusUpdateEvent;
+import org.a2aproject.sdk.jsonrpc.common.json.JsonUtil;
 
 /** Builds configured A2A and A2A-T span attributes from protocol objects. */
 final class A2AObservationAttributes {
@@ -46,6 +48,13 @@ final class A2AObservationAttributes {
 
     static Map<String, Object> outbound(AgentCard agentCard, MessageSendParams params) {
         Map<String, Object> attributes = fromMessage(agentCard.name(), params.message());
+        if (params.message() != null && params.message().metadata() != null
+                && params.message().metadata().get("demo.prompt_usage") instanceof Map<?, ?> usage) {
+            for (String key : List.of("usage.input_tokens", "usage.output_tokens", "gen_ai.provider.name", "gen_ai.response.model")) {
+                Object value = usage.get(key);
+                if (value != null) attributes.put(key, value);
+            }
+        }
         addText(attributes, "gen_ai.agent.version", agentCard.version());
         if (agentCard.supportedInterfaces() != null && !agentCard.supportedInterfaces().isEmpty()) {
             AgentInterface endpoint = agentCard.supportedInterfaces().get(0);
@@ -65,6 +74,10 @@ final class A2AObservationAttributes {
 
     static Map<String, Object> streamingEvent(AgentCard agentCard, MessageSendParams params, EventKind event) {
         Map<String, Object> attributes = new LinkedHashMap<>(outbound(agentCard, params));
+        // Prompt generation belongs to the stream call, not each received event.
+        for (String key : List.of("usage.input_tokens", "usage.output_tokens", "gen_ai.provider.name", "gen_ai.response.model")) {
+            attributes.remove(key);
+        }
         attributes.put("operation.name", "SendStreamingMessage");
         attributes.put("streaming-event", event.getClass().getSimpleName());
         attributes.put("response", response(event));
@@ -111,37 +124,36 @@ final class A2AObservationAttributes {
         List<String> extensions = message.extensions();
         if (extensions != null && !extensions.isEmpty()) addText(attributes, "extensions", String.join(",", extensions));
         if (message.parts() != null) attributes.put("parts.number", (long) message.parts().size());
-        Map<String, Object> request = new LinkedHashMap<>();
-        request.put("kind", "message");
-        if (message.role() != null) request.put("role", message.role().toString());
-        request.put("parts_count", message.parts() == null ? 0 : message.parts().size());
-        attributes.put("request", json(request));
+        attributes.put("request", requestMessage(message));
         return attributes;
     }
 
-    static String response(EventKind response) {
-        Map<String, Object> summary = new LinkedHashMap<>();
-        if (response instanceof Task task) {
-            summary.put("kind", "task");
-            if (task.status() != null && task.status().state() != null)
-                summary.put("task_state", task.status().state().name());
-        } else if (response instanceof TaskStatusUpdateEvent statusUpdate) {
-            summary.put("kind", "task_status_update");
-            if (statusUpdate.status() != null && statusUpdate.status().state() != null)
-                summary.put("task_state", statusUpdate.status().state().name());
-        } else if (response instanceof TaskArtifactUpdateEvent artifactUpdate) {
-            summary.put("kind", "task_artifact_update");
-            Artifact artifact = artifactUpdate.artifact();
-            if (artifact != null) addText(summary, "artifact_name", artifact.name());
-            if (artifactUpdate.append() != null) summary.put("append", artifactUpdate.append());
-            if (artifactUpdate.lastChunk() != null) summary.put("last_chunk", artifactUpdate.lastChunk());
-            if (artifact != null && artifact.parts() != null) summary.put("parts_count", artifact.parts().size());
-        } else if (response instanceof Message) {
-            summary.put("kind", "message");
-        } else {
-            summary.put("kind", "other");
+    /** A2A message as sent, excluding demo-only bookkeeping metadata. */
+    static String requestMessage(Message message) {
+        try {
+            var messageJson = JSON.readTree(JsonUtil.toJson(message));
+            if (messageJson.path("metadata") instanceof ObjectNode metadata) {
+                java.util.List<String> internal = new java.util.ArrayList<>();
+                metadata.fieldNames().forEachRemaining(key -> { if (key.startsWith("demo.")) internal.add(key); });
+                metadata.remove(internal);
+            }
+            var envelope = JSON.createObjectNode();
+            envelope.set("message", messageJson);
+            return JSON.writeValueAsString(envelope);
+        } catch (java.io.IOException | org.a2aproject.sdk.jsonrpc.common.json.JsonProcessingException error) {
+            throw new IllegalStateException("Cannot serialize A2A request", error);
         }
-        return json(summary);
+    }
+
+    static String response(EventKind response) {
+        try {
+            if (response instanceof org.a2aproject.sdk.spec.StreamingEventKind event) {
+                return JsonUtil.toJsonStreamingEvent(event);
+            }
+            return JsonUtil.toJson(response);
+        } catch (org.a2aproject.sdk.jsonrpc.common.json.JsonProcessingException error) {
+            throw new IllegalStateException("Cannot serialize A2A response", error);
+        }
     }
 
     static String artifactUpdateResponse(String artifactName, boolean append, boolean lastChunk, int partsCount) {

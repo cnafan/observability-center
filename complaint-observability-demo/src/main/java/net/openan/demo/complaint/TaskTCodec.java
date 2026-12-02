@@ -41,6 +41,17 @@ final class TaskTCodec {
     private final DefaultServerPromptComplianceOrchestrator server;
     private final TemplateUri template;
     private final RoleBoundNegotiationOrchestrator negotiation;
+    private final ThreadLocal<long[]> scopedUsage = new ThreadLocal<>();
+
+    void beginUsage() { scopedUsage.set(new long[3]); }
+
+    Map<String, Object> endUsage() {
+        long[] usage = scopedUsage.get();
+        scopedUsage.remove();
+        if (usage == null || usage[2] == 0) return Map.of();
+        return Map.of("usage.input_tokens", usage[0], "usage.output_tokens", usage[1],
+                "gen_ai.provider.name", "demo.mock", "gen_ai.response.model", "demo-static-model");
+    }
 
     TaskTCodec(Path envPath) {
         this(envPath, null, null);
@@ -50,6 +61,8 @@ final class TaskTCodec {
         Path resolved = envPath.toAbsolutePath().normalize();
         A2ATConfig config = A2ATConfig.resolvePromptResourceLocalRootDir(A2ATConfig.load(resolved), resolved);
         StaticLlmClient llm = new StaticLlmClient((input, output) -> {
+            long[] usage = scopedUsage.get();
+            if (usage != null) { usage[0] += input; usage[1] += output; usage[2]++; }
             if (observe != null) {
                 Map<String, Object> attributes = Map.of(
                         "gen_ai.operation.name", "chat",

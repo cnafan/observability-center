@@ -64,6 +64,12 @@ OpenSearch 索引 `a2at-logs-v2` 中当前覆盖三类日志：
 
 Token 指标 `gen_ai_client_inference_usage_input_tokens_total` 和 `gen_ai_client_inference_usage_output_tokens_total` 由四进程中的模拟模型调用产生。每次调用根据请求消息、JSON Schema 和响应文本估算用量：汉字按一个 token、其他字符按每四个字符约一个 token 计数。`gen_ai.provider.name=demo.mock` 和 `gen_ai.request.model=demo-static-model` 标识模拟来源。这是演示用的近似值，不代表实际模型分词或计费；指标按服务和时间窗口查询，不能视为单次 workflow 的精确用量。
 
+A2A Span 的 `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` 只记录可归属到该阶段的模拟调用：CLIENT 记录发出消息前为该消息生成提示词的累计估算，SERVER 记录收到消息后执行 Task-T 校验的累计估算。前者在 Span 创建前发生，通过 Demo 消息元数据关联到发送调用；后者在服务端 Span 生命周期内记录。两侧分别代表不同模型调用，不应视作同一笔用量的重复记录。并非所有调用都执行模型操作：例如抢通流复用已有提示词，CLIENT 侧没有新的提示词生成，因此不填 Token 值。`demo-static-model` 和 `demo.mock` 表示估算数据来源。
+
+诊断 webhook 的 `SendPushNotification` Span 除任务 ID、上下文 ID、事件类型和传输方式外，还记录实际发送方 Agent 名称、版本、操作名、脱敏后的状态更新 JSON 和 HTTP 响应状态摘要。状态更新携带模拟诊断结果及 Task-T 输出内容。未注册的推送配置、未产生的消息 ID 与模型用量不会编造。
+
+推送 Span 的 `gen_ai.agent.a2a.operation.name` 表示关联任务的发起操作，由接收诊断任务的上下文传入；本场景为 `SendMessage`，不表示 webhook HTTP POST 本身调用了 A2A `SendMessage` 方法。来源操作未知时省略此属性。
+
 当前 demo 覆盖 workflow、step、Task-T、A2A 时延、通知计数、授权预校验、模拟 token 用量和多类日志。故事消息与协议路径的逐项对应见 [STORYLINE_PROTOCOL_COVERAGE.md](STORYLINE_PROTOCOL_COVERAGE.md)；Demo 使用固定的业务和 OMC 结果数据。
 
 ## 查询全部已入库信号

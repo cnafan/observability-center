@@ -665,6 +665,13 @@ final class HttpMockAgentServer implements AutoCloseable {
             if (result.getMetadata() != null) {
                 metadata.putAll(result.getMetadata());
             }
+            // Return the observed diagnosis as Task-T output metadata as well as
+            // the status message; only the roles executing diagnosis emit it.
+            if (success && ("双侧根因定位".equals(inputMetadata.get("demo.step")) || diagnosis)
+                    && message.extensions() != null) {
+                message.extensions().stream().filter(uri -> uri.contains("/extensions/Task-T/"))
+                        .findFirst().ifPresent(uri -> metadata.put(uri, "1. 诊断结果：成功\n2. 诊断结果详情：" + text));
+            }
             if (!success) {
                 metadata.put("demo.error_code", result.getFailureCode());
                 metadata.put("demo.error_message", result.getFailureMessage());
