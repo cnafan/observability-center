@@ -1,13 +1,54 @@
 import React from 'react';
-import { useState } from 'react';
-import { AGENT_LABELS, DIM_TABS } from '../lib/constants';
+import { AGENT_LABELS, DIM_NOTES, DIM_TAB_ORDER, DIM_TABS } from '../lib/constants';
 import { METRIC_GROUPS } from '../metric-catalog';
 import { agentStats, fmtMs, fmtValue, shortAttrKey } from '../lib/format';
 import { MetricColumns, PromHistogram } from '../ui/charts';
-import { AttrChip } from '../ui/common';
+import { AttrChip, DimensionBlock } from './common';
 import { SignalValueList } from '../ui/dict';
 import { resolveMetricCharts, toHistogram } from '../services/metric-map';
 import { breakdownFromShards, breakdownLabelOf, metricStatFromShards } from '../services/obs-adapter';
+import {
+    AuthorizationExecuteCountCard,
+    AuthorizationPreauthorizeCountCard,
+    AuthorizationPreauthorizeDurationCard,
+    ClientOperationDurationCard,
+    InputTokensCard,
+    NegotiationCountCard,
+    NegotiationRoundsCard,
+    NotificationCountCard,
+    OutputTokensCard,
+    StepCountCard,
+    StepDurationCard,
+    StreamingDurationCard,
+    SubstepCountCard,
+    SubstepDurationCard,
+    TaskCountCard,
+    TaskDurationCard,
+    WorkflowCountCard,
+    WorkflowDurationCard,
+} from './finalized-metric-cards';
+
+/** 已定稿指标（docs/指标展示定稿.md）：API 模式下走 run 时间窗直查 Prometheus 的专属卡片。 */
+const FINALIZED_METRIC_CARDS = {
+    'gen_ai.agent.a2at.workflow.duration': WorkflowDurationCard,
+    'gen_ai.agent.a2at.workflow.count': WorkflowCountCard,
+    'gen_ai.agent.a2at.step.duration': StepDurationCard,
+    'gen_ai.agent.a2at.step.count': StepCountCard,
+    'gen_ai.client.operation.duration': ClientOperationDurationCard,
+    'gen_ai.agent.a2at.task.duration': TaskDurationCard,
+    'gen_ai.agent.a2at.task.count': TaskCountCard,
+    'gen_ai.agent.a2a.streaming.duration': StreamingDurationCard,
+    'gen_ai.agent.a2at.negotiation.rounds': NegotiationRoundsCard,
+    'gen_ai.agent.a2at.negotiation.count': NegotiationCountCard,
+    'gen_ai.agent.a2at.notification.count': NotificationCountCard,
+    'gen_ai.agent.a2at.authorization.preauthorize.count': AuthorizationPreauthorizeCountCard,
+    'gen_ai.agent.a2at.authorization.execute.count': AuthorizationExecuteCountCard,
+    'gen_ai.agent.a2at.authorization.preauthorize.duration': AuthorizationPreauthorizeDurationCard,
+    'gen_ai.agent.a2at.substep.duration': SubstepDurationCard,
+    'gen_ai.agent.a2at.substep.count': SubstepCountCard,
+    'gen_ai.client.inference.usage.input_tokens': InputTokensCard,
+    'gen_ai.client.inference.usage.output_tokens': OutputTokensCard,
+};
 
 export function MetricContent({ dim, task, charts }) {
     const band = Number.isNaN(Date.parse(task.startedAt))
@@ -142,6 +183,8 @@ const BREAKDOWN_LABEL_TEXT = {
 
 /** 单指标卡片：名称 + 含义 + 类型/单位 + 头部值 + 图表（有分解时用竖向柱状图，横轴为分解维度值）。 */
 function MetricCard({ metric, task, charts, usingApi, dataset }) {
+    const Finalized = usingApi ? FINALIZED_METRIC_CARDS[metric.name] : null;
+    if (Finalized) return <Finalized metric={metric} task={task} />;
     const resolved = usingApi ? resolveMetricCharts(metric.name, charts) : null;
     const missing = usingApi && resolved && resolved.status !== 'ok';
     const missingText = {
@@ -215,45 +258,38 @@ function MetricCard({ metric, task, charts, usingApi, dataset }) {
 
 /**
  * API / 模拟两种模式下统一的指标卡片视图：
- * 15 个目录指标各一张卡片，顶部按维度（全部 / A2A-T 消息 / 协作工作流 / Agent）筛选。
+ * 顶部一行采集信息，下面按维度（协作工作流 / A2A-T 消息 / Agent）分区展示各自的指标卡片，
+ * 区块顺序 DIM_TAB_ORDER 与 Log 页页签共用（lib/constants.jsx）。
  */
 export function MetricPromTab({ task, dataset, charts = null }) {
     const usingApi = !!charts;
     const collection = dataset?.collection;
     const allMetrics = METRIC_GROUPS.flatMap((g) => g.metrics);
-    const [dimFilter, setDimFilter] = useState('all');
-    const filtered = allMetrics.filter((m) => dimFilter === 'all' || m.dim === dimFilter);
     const rangeLabel = collection ? (collection.windowMin >= 60 ? `${collection.windowMin / 60}h` : `${collection.windowMin}m`) : '5m';
-
     return (
         <>
-            <div className="obs-panel obs-prom-toolbar">
-                <div className="obs-prom-toolbar-row">
-                    <span className="obs-attr-row-label">指标卡片：</span>
-                    <div className="obs-filter">
-                        {[['all', `全部 ${allMetrics.length}`],
-                          ...DIM_TABS.map((t) => [t.key, `${t.label} ${allMetrics.filter((m) => m.dim === t.key).length}`])]
-                            .map(([k, label]) => (
-                                <button
-                                    key={k}
-                                    type="button"
-                                    className={`obs-filter-btn ${dimFilter === k ? 'obs-filter-btn-active' : ''}`}
-                                    onClick={() => setDimFilter(k)}
-                                >{label}</button>
+            <div className="obs-attr-row obs-attr-row-note">
+                <span className="obs-attr-row-label">采集：</span>
+                <AttrChip k="周期" v={collection?.intervalSec ? `${collection.intervalSec}s` : '15s'} />
+                {collection?.retentionHours > 0 && <AttrChip k="保留" v={`${collection.retentionHours}h`} />}
+                <span className="obs-panel-note">
+                    {(usingApi ? 'Observability Query Service · OTLP histogram' : (collection?.storage || 'Prometheus / Thanos'))
+                        + (collection?.note ? ` · ${collection.note}` : '')}
+                </span>
+            </div>
+            {DIM_TAB_ORDER.map((key) => {
+                const t = DIM_TABS.find((d) => d.key === key);
+                const metrics = allMetrics.filter((m) => m.dim === key);
+                return (
+                    <DimensionBlock key={key} label={t.label} note={`${DIM_NOTES[key]} · ${metrics.length} 个指标`}>
+                        <div className="obs-mcards">
+                            {metrics.map((m) => (
+                                <MetricCard key={m.name} metric={m} task={task} charts={charts} usingApi={usingApi} dataset={dataset} />
                             ))}
-                    </div>
-                    <div className="obs-prom-meta">
-                        <AttrChip k="采集周期" v={collection?.intervalSec ? `${collection.intervalSec}s` : '15s'} />
-                        <AttrChip k="范围" v={rangeLabel} />
-                        <span className="obs-panel-note">{usingApi ? 'Observability Query Service · OTLP histogram' : (collection?.storage || 'Prometheus / Thanos')}</span>
-                    </div>
-                </div>
-            </div>
-            <div className="obs-mcards">
-                {filtered.map((m) => (
-                    <MetricCard key={m.name} metric={m} task={task} charts={charts} usingApi={usingApi} dataset={dataset} />
-                ))}
-            </div>
+                        </div>
+                    </DimensionBlock>
+                );
+            })}
         </>
     );
 }

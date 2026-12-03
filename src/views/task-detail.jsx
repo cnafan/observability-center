@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { SIGNAL_TABS } from '../lib/constants';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { explainNetworkError } from '../lib/net-error';
-import { AttrChip, StatusPill } from '../ui/common';
+import { DimensionBlock, StatusPill } from '../ui/common';
 import { DictContent } from '../ui/dict';
 import { IconChevronLeft } from '../ui/icons';
 import { LogTab } from '../ui/log-tab';
@@ -11,23 +11,10 @@ import { MetricPromTab } from '../ui/metric';
 import { TopologyGraph } from '../ui/topology';
 import { TraceContent } from '../ui/trace';
 
-export function DimensionBlock({ label, note, children }) {
-    return (
-        <div className="obs-dimblock">
-            <div className="obs-dimblock-head">
-                <span className="obs-dimblock-name">{label}</span>
-                {note && <span className="obs-panel-note">{note}</span>}
-            </div>
-            {children}
-        </div>
-    );
-}
-
 export function TaskDetailView({ task, dataset, onBack, loading = false, error = null, charts = null }) {
     const [signal, setSignal] = useState('metric'); // 顶层：metric | trace | log
     const [logFocus, setLogFocus] = useState(null); // 从 Trace 跳转 Log 时携带的 spanID 筛选（null = 显示全部日志）
     const [topoOpen, setTopoOpen] = useState(false); // 默认折叠为左侧窄条
-    const collection = dataset?.collection;
     const ready = task && !task._summary;
     // trace/log 页签锁定整页高度、左右双栏各自独立滚动；loading/error/未就绪时不锁（错误提示可能超一屏）
     const locked = ready && !loading && !error && (signal === 'trace' || signal === 'log');
@@ -109,15 +96,6 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                             >{t.label}</button>
                         ))}
                     </div>
-                    {signal === 'metric' && collection && (
-                        <div className="obs-attr-row obs-attr-row-note obs-collection-row">
-                            <span className="obs-attr-row-label">采集周期：</span>
-                            <AttrChip k="interval" v={`${collection.intervalSec}s`} />
-                            <AttrChip k="折线窗口" v={`最近 ${collection.windowMin >= 60 ? `${collection.windowMin / 60} 小时` : `${collection.windowMin} 分钟`}`} />
-                            <AttrChip k="保留" v={`${collection.retentionHours}h`} />
-                            <span className="obs-panel-note">{collection.note}</span>
-                        </div>
-                    )}
                     {signal === 'metric' && <MetricPromTab task={task} dataset={dataset} charts={charts} />}
                     {signal === 'trace' && (
                         <DimensionBlock label="协作任务 Trace" note="同一 Trace 贯穿消息 / 工作流 / Agent 三个维度">

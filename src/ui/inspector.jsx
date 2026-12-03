@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtMs, fmtTime } from '../lib/format';
@@ -11,14 +11,15 @@ import {
     isTokenCardKey,
 } from '../lib/token-attrs';
 
-// Body 鎶樺彔闃堝€?px)锛屼笌 index.css 涓?.obs-logbody-clip 鐨?max-height 淇濇寔涓€鑷?const BODY_COLLAPSE_MAX_PX = 200;
+// Body 折叠阈值(px)，与 index.css 中 .obs-logbody-clip 的 max-height 保持一致
+const BODY_COLLAPSE_MAX_PX = 200;
 
-/** body 灞曠ず鏂囨湰锛氬唴瀹逛负鍚堟硶 JSON 瀵硅薄/鏁扮粍鏃舵寜 2 绌烘牸缂╄繘缇庡寲锛屽惁鍒欏師鏍峰睍绀恒€?*/
+/** body 展示文本：内容为合法 JSON 对象/数组时按 2 空格缩进美化，否则原样展示。 */
 function formatLogBody(raw) {
     try {
         const v = JSON.parse(raw);
         if (v && typeof v === 'object') return JSON.stringify(v, null, 2);
-    } catch (e) { /* 闈?JSON锛氬師鏍峰睍绀?*/ }
+    } catch (e) { /* 非 JSON：原样展示 */ }
     return raw;
 }
 
@@ -68,7 +69,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const [bodyOpen, setBodyOpen] = useState(false);
     const [bodyOverflow, setBodyOverflow] = useState(false);
     useEffect(() => {
-        // 鍒囨崲鏃ュ織鏃跺洖鍒版敹璧锋€侊紱鍐呭楂樺害瓒呰繃鎶樺彔闃堝€兼墠鏄剧ず灞曞紑鎸夐挳
+        // 切换日志时回到收起态；内容高度超过折叠阈值才显示展开按钮
         setBodyOpen(false);
         setBodyOverflow(!!bodyRef.current && bodyRef.current.scrollHeight > BODY_COLLAPSE_MAX_PX);
     }, [bodyText]);
@@ -76,9 +77,9 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
         <div className="obs-panel obs-attrinspector">
             <div className="obs-prom-panel-head">
                 <div className="obs-prom-panel-title">
-                    <span className="obs-prom-expr">{sel?.title || '灞炴€ф煡鐪嬪櫒'}</span>
+                    <span className="obs-prom-expr">{sel?.title || '属性查看器'}</span>
                     <span className="obs-prom-panel-sub">
-                        {sel ? '灞炴€ф槑缁嗭紙灞炴€у悕 / 鍊硷級' : '鐐瑰嚮宸︿晶 Span 琛屾垨鏃ュ織琛岀殑銆屽睘鎬с€嶅湪姝ゆ煡鐪嬪睘鎬ф槑缁?}
+                        {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
                     </span>
                 </div>
                 {sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone={sel.kind === 'span' ? 'indigo' : 'blue'}/>}
@@ -86,27 +87,27 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
             {spanRef && (
                 <div className="obs-spanmeta">
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">鏈瑂pan鐢ㄦ椂</span>
+                        <span className="obs-spanmeta-k">本span用时</span>
                         <span className="obs-spanmeta-v">{fmtMs(spanRef.durationMs)}</span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">鎬荤敤鏃跺崰姣?/span>
+                        <span className="obs-spanmeta-k">总用时占比</span>
                         <span className="obs-spanmeta-v">
-                            {spanRef.durationMs == null ? '鈥? : `${Math.round((spanRef.durationMs / (sel.totalMs || 1)) * 100)}%`}
+                            {spanRef.durationMs == null ? '—' : `${Math.round((spanRef.durationMs / (sel.totalMs || 1)) * 100)}%`}
                         </span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">鎵ц鏃跺埢</span>
+                        <span className="obs-spanmeta-k">执行时刻</span>
                         <span className="obs-spanmeta-v">
-                            {startAbs ? `${fmtTime(startAbs)}锛?${spanRef.startOffsetMs || 0} ms锛塦 : `+${spanRef.startOffsetMs || 0} ms`}
+                            {startAbs ? `${fmtTime(startAbs)}（+${spanRef.startOffsetMs || 0} ms）` : `+${spanRef.startOffsetMs || 0} ms`}
                         </span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">绫诲瀷</span>
+                        <span className="obs-spanmeta-k">类型</span>
                         <span className="obs-spanmeta-v"><KindBadge kind={spanRef.kind} />{kindName}</span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">鐘舵€?/span>
+                        <span className="obs-spanmeta-k">状态</span>
                         <span className="obs-spanmeta-v"><StatusPill status={spanRef.status} /></span>
                     </div>
                 </div>
@@ -115,9 +116,9 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                 <div className="obs-spanlogs">
                     <div className="obs-prom-panel-head">
                         <div className="obs-prom-panel-title">
-                            <span className="obs-prom-expr">鍏宠仈鏃ュ織 路 {spanLogs.length} 鏉?/span>
+                            <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
                             <span className="obs-prom-panel-sub">
-                                {onJumpToLog ? '鐐瑰嚮銆屾煡鐪嬪叏閮ㄦ棩蹇椼€嶅湪 Log 椤垫寜 spanID 绛涢€夎 Span 鐨勫叏閮ㄦ棩蹇? : 'log.spanID 鈫?span.spanID 鍏宠仈'}
+                                {onJumpToLog ? '点击「查看全部日志」在 Log 页按 spanID 筛选该 Span 的全部日志' : 'log.spanID ↔ span.spanID 关联'}
                             </span>
                         </div>
                         {onJumpToLog && (
@@ -125,19 +126,19 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                                 type="button"
                                 className="obs-btn"
                                 onClick={() => onJumpToLog(spanRef)}
-                                title="鍦?Log 椤垫寜 spanID 绛涢€夊睍绀鸿 Span 鐨勫叏閮ㄦ棩蹇?
+                                title="在 Log 页按 spanID 筛选展示该 Span 的全部日志"
                             >
-                                鏌ョ湅鍏ㄩ儴鏃ュ織
+                                查看全部日志
                             </button>
                         )}
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>绾у埆</th><th>鍐呭</th></tr></thead>
+                        <thead><tr><th>级别</th><th>内容</th></tr></thead>
                         <tbody>
                             {spanLogs.map((l, i) => (
                                 <tr key={i}>
                                     <td className={`obs-prom-mono ${l.severity === 'ERROR' ? 'obs-log-err' : ''}`}>{l.severity}</td>
-                                    <td className="obs-spanlogs-body" title={l.body}>{l.name} 鈥?{String(l.body).slice(0, 60)}</td>
+                                    <td className="obs-spanlogs-body" title={l.body}>{l.name} — {String(l.body).slice(0, 60)}</td>
                                 </tr>
                             ))}
                         </tbody>
@@ -158,7 +159,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                     </tbody>
                 </table>
             )}
-            {sel && keys.length === 0 && <span className="obs-sig-none">璇ヨ褰曟棤灞炴€?/span>}
+            {sel && keys.length === 0 && <span className="obs-sig-none">该记录无属性</span>}
             {sel?.kind === 'log' && bodyText && (
                 <div className="obs-logbody">
                     <div className="obs-prom-panel-title">
@@ -173,13 +174,14 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                             className="obs-btn obs-logbody-toggle"
                             onClick={() => setBodyOpen((v) => !v)}
                         >
-                            {bodyOpen ? '鏀惰捣' : '灞曞紑'}
+                            {bodyOpen ? '收起' : '展开'}
                         </button>
                     )}
                 </div>
             )}
-            {!sel && <span className="obs-sig-none">鏈€夋嫨灞炴€у璞?/span>}
+            {!sel && <span className="obs-sig-none">未选择属性对象</span>}
         </div>
     );
 }
 
+/** Trace 顶层页签内容：Span 挂接树（父子嵌套 + 关联日志）。 */
