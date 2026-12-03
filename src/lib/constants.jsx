@@ -47,8 +47,20 @@ export const SIGNAL_TABS = [
     { key: 'dict', label: '数据信号字典' },
 ];
 
-/** 维度子页签 / 顺序 / 说明：纯数据在 lib/dims.js（node 测试可直接 import），此处转发保持既有 import 路径。 */
-export { DIM_TAB_ORDER, DIM_TABS, DIM_NOTES } from './dims';
+/** 维度区块顺序：协作工作流 → A2A-T 消息 → Agent（Metric 页分组区块与 Log 页页签共用）。 */
+export const DIM_TAB_ORDER = ['workflow', 'message', 'agent'];
+
+export const DIM_TABS = [
+    { key: 'message', label: 'A2A-T 消息' },
+    { key: 'workflow', label: '协作工作流' },
+    { key: 'agent', label: 'Agent' },
+];
+
+export const DIM_NOTES = {
+    message: '消息收发与协议操作（SendMessage / GetTask / 流式事件）',
+    workflow: '协作任务与工作流步骤（task / workflow / negotiation）',
+    agent: '智能体子步骤、Token 用量与授权',
+};
 
 export const LOG_TITLES = {
     message: '消息日志 · gen_ai.agent.a2at.message',
