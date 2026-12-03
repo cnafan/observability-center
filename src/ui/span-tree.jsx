@@ -1,8 +1,9 @@
-import React from 'react';
+﻿import React from 'react';
 import { useState } from 'react';
 import { AGENT_LABELS } from '../lib/constants';
 import { fmtMs } from '../lib/format';
 import { buildSpanTree } from '../lib/span';
+import { TOKEN_ATTR_INPUT, TOKEN_ATTR_OUTPUT, hasTokenUsage, getTokenTotal, isTokenCardKey } from '../lib/token-attrs';
 import { IdChip, KindBadge } from '../ui/common';
 
 export function SpanTree({ task, onSelectSpan, sel }) {
@@ -49,6 +50,11 @@ export function SpanTree({ task, onSelectSpan, sel }) {
     const renderRow = (s, depth) => {
         const kids = children.get(s.spanID) || [];
         const tagKeys = Object.keys(s.tags || {});
+        const displayTagCount = tagKeys.filter((k) => !(hasTokenUsage(s.tags) && isTokenCardKey(k))).length;
+        const tokenInput = s.tags?.[TOKEN_ATTR_INPUT];
+        const tokenOutput = s.tags?.[TOKEN_ATTR_OUTPUT];
+        const hasTokens = hasTokenUsage(s.tags);
+        const tokenTotal = getTokenTotal(s.tags);
         // 父子层级默认展开（未手动切换过时 open=true）
         const kidsOpen = treeOpen[s.spanID] ?? true;
         // 选中态：当前查看的 Span 行高亮
@@ -79,6 +85,11 @@ export function SpanTree({ task, onSelectSpan, sel }) {
                         <KindBadge kind={s.kind} />
                         <span className="obs-tree-op">{s.operationName}</span>
                         <span className="obs-wf-service">{AGENT_LABELS[s.service] || s.service}</span>
+                        {hasTokens && (
+                            <span className="obs-pill obs-pill-token" title={`Input: ${tokenInput ?? '—'} / Output: ${tokenOutput ?? '—'}`}>
+                                Token {(tokenInput != null || tokenOutput != null) ? tokenTotal : '—'}
+                            </span>
+                        )}
                         {s.status === 'error' && s.tags?.['error.type'] && (
                             <span className="obs-pill obs-pill-err">{s.tags['error.type']}</span>
                         )}
@@ -101,7 +112,7 @@ export function SpanTree({ task, onSelectSpan, sel }) {
                                 onClick={(e) => { e.stopPropagation(); onSelectSpan(s); }}
                                 title="在右侧属性查看器中显示该 Span 的属性"
                             >
-                                属性 {tagKeys.length}
+                                属性 {displayTagCount}
                             </button>
                         )}
                     </div>
