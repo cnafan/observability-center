@@ -965,6 +965,11 @@ html.dark .obs-bar-out { background: #a78bfa; }
 .obs-biz-table td:not(:first-child) { font-variant-numeric: tabular-nums; }
 .obs-biz-table tbody tr:hover { background: rgba(37, 99, 235, 0.06); }
 
+.obs-biz-table th.sortable { cursor: pointer; user-select: none; }
+.obs-biz-table th.sortable:hover { color: #2563eb; opacity: 1; }
+.obs-biz-table th.sortable.active { color: #2563eb; opacity: 1; }
+.sort-hint { opacity: 0.35; margin-left: 4px; }
+
 .obs-biz-bar-col { min-width: 160px; }
 .obs-biz-bar-track { display: inline-flex; vertical-align: middle; width: 110px; height: 8px; border-radius: 4px; background: rgba(127, 127, 127, 0.15); overflow: hidden; }
 .obs-biz-bar { display: block; height: 100%; }
@@ -1768,9 +1773,7 @@ html.dark .obs-idchip-copied { color: #4ade80; }
     background: rgba(37, 99, 235, 0.14) !important;
     box-shadow: inset 3px 0 0 #2563eb;
 }
-    background: rgba(37, 99, 235, 0.12) !important;
-    box-shadow: inset 3px 0 0 #2563eb;
-}
+
 
 html.dark .obs-tree-row-sel { background: rgba(59, 130, 246, 0.18) !important; }
 
@@ -2038,7 +2041,7 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
     align-items: center;
     gap: 6px;
     flex-wrap: wrap;
-    margin: 0 0 14px;
+    margin: 0;
 }
 
 .obs-subtabs-label {
@@ -2064,14 +2067,14 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 .obs-subtab:hover { opacity: 1; }
 
 .obs-subtab-active {
-    background: rgba(99, 102, 241, 0.15);
-    border-color: #6366f1;
-    color: #6366f1;
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
     font-weight: 700;
     opacity: 1;
 }
 
-html.dark .obs-subtab-active { color: #a5b4fc; background: rgba(99, 102, 241, 0.22); }
+html.dark .obs-subtab-active { color: #ffffff; background: #2563eb; border-color: #2563eb; }
 
 .obs-agent-cell { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 
