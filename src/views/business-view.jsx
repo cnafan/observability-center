@@ -79,7 +79,15 @@ function WorkflowTab({ task }) {
     const n = steps.length;
     const failed = steps.filter((s) => s.status === 'error').length;
     const tokens = task.tokens || [];
+    const spans = task.trace?.spans || [];
     const maxMs = Math.max(...steps.map((s) => s.durationMs), 1);
+
+    const agentAutomated = {};
+    for (const s of spans) {
+        const v = s.tags?.['gen_ai.agent.a2at.substep.automated'];
+        if (v !== undefined && s.service) agentAutomated[s.service] = v;
+    }
+    const stepsWithAuto = steps.map((s) => ({ ...s, automated: s.automated !== undefined ? s.automated : agentAutomated[s.owner] }));
 
     const agentTokMap = {};
     for (const t of tokens) {
@@ -110,7 +118,7 @@ function WorkflowTab({ task }) {
             <div className="obs-biz-grid">
                 <Panel title="各步骤耗时">
                     <div className="obs-biz-steps">
-                        {steps.map((s, i) => (
+                        {stepsWithAuto.map((s, i) => (
                             <StepRow key={i} s={s} idx={i} bar={msBar(s.durationMs / maxMs, s.status === 'error')}
                                 right={<>{fmtMs(s.durationMs)} <StatusPill status={s.status} /></>} />
                         ))}
@@ -118,7 +126,7 @@ function WorkflowTab({ task }) {
                 </Panel>
                 <Panel title="各步骤 token">
                     <div className="obs-biz-steps">
-                        {steps.map((s, i) => {
+                        {stepsWithAuto.map((s, i) => {
                             const tok = stepTokMap[s.name] || 0;
                             const a = agentTokMap[s.owner] || { in: 0, out: 0 };
                             const sIn = a.in;
