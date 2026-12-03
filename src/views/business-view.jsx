@@ -81,13 +81,21 @@ function WorkflowTab({ task }) {
     const tokens = task.tokens || [];
     const maxMs = Math.max(...steps.map((s) => s.durationMs), 1);
 
+    const agentTokMap = {};
+    for (const t of tokens) {
+        if (!agentTokMap[t.agent]) agentTokMap[t.agent] = { total: 0, in: 0, out: 0 };
+        agentTokMap[t.agent].total += t.tokens;
+        if (t.tokenType === 'input') agentTokMap[t.agent].in += t.tokens;
+        else agentTokMap[t.agent].out += t.tokens;
+    }
     const stepTokMap = {};
     for (const s of steps) {
-        stepTokMap[s.name] = tokens.filter((t) => t.agent === s.owner).reduce((a, t) => a + t.tokens, 0);
+        const a = agentTokMap[s.owner];
+        stepTokMap[s.name] = a ? a.total : 0;
     }
-    const tokIn = Object.values(stepTokMap).reduce((a, v) => a + Math.round(v * 0.6), 0);
-    const tokOut = Object.values(stepTokMap).reduce((a, v) => a + Math.round(v * 0.4), 0);
-    const tokAll = Object.values(stepTokMap).reduce((a, v) => a + v, 0);
+    const tokIn = tokens.filter((t) => t.tokenType === 'input').reduce((a, t) => a + t.tokens, 0);
+    const tokOut = tokens.filter((t) => t.tokenType === 'output').reduce((a, t) => a + t.tokens, 0);
+    const tokAll = tokIn + tokOut;
     const maxTok = Math.max(...Object.values(stepTokMap), 1);
 
     return (
@@ -112,8 +120,9 @@ function WorkflowTab({ task }) {
                     <div className="obs-biz-steps">
                         {steps.map((s, i) => {
                             const tok = stepTokMap[s.name] || 0;
-                            const sIn = Math.round(tok * 0.6);
-                            const sOut = Math.round(tok * 0.4);
+                            const a = agentTokMap[s.owner] || { in: 0, out: 0 };
+                            const sIn = a.in;
+                            const sOut = a.out;
                             return (
                                 <StepRow key={i} s={s} idx={i} bar={tokBar(sIn, sOut, maxTok, s.status === 'error')}
                                     right={<><b>{fmtInt(tok)}</b> <span className="obs-list-hint">({tokAll ? Math.round(tok / tokAll * 100) : 0}%)</span><div className="obs-cell-sub">入 {fmtInt(sIn)} · 出 {fmtInt(sOut)}</div></>} />
@@ -138,10 +147,10 @@ function A2ATTab({ task }) {
     const execCount = signals.filter((s) => s.metric === 'gen_ai.agent.a2at.authorization.execute.count').reduce((a, s) => a + (s.samples || []).reduce((b, x) => b + (x.value || 0), 0), 0);
 
     const groups = [
-        { title: 'Task-T 任务', items: [{ status: task.status === 'success' ? 'completed' : 'failed', type: task.taskType }], fail: (i) => i.status !== 'completed', failLabel: '失败任务数', rateLabel: '任务成功率', dim: 'type', dimLabel: 'task.type' },
-        { title: 'Negotiation-T 协商', items: neg ? [{ result: neg.result }] : [], fail: (i) => i.result !== 'agree', failLabel: '被拒协商数', rateLabel: '协商成功率', dim: 'result', dimLabel: 'negotiation.result' },
-        { title: 'Notification-T 通知', items: notif ? [{ result: 'sent', topic: notif.topic }] : [], fail: (i) => i.result !== 'sent', failLabel: '失败通知数', rateLabel: '通知成功率', dim: 'topic', dimLabel: 'notification.topic' },
-        { title: 'Authorization-T 授权', items: [{ result: 'allowed', op: 'write' }], fail: (i) => i.result !== 'allowed', failLabel: '拒绝数', rateLabel: '授权通过率', dim: 'op', dimLabel: 'authorization.policy.operation.type' },
+        { title: 'Task-T 任务', items: [{ status: task.status === 'success' ? 'completed' : 'failed', type: task.taskType, inTok: 0, outTok: 0 }], fail: (i) => i.status !== 'completed', failLabel: '失败任务数', rateLabel: '任务成功率', dim: 'type', dimLabel: 'task.type' },
+        { title: 'Negotiation-T 协商', items: neg ? [{ result: neg.result, rounds: neg.rounds, inTok: 0, outTok: 0 }] : [], fail: (i) => i.result !== 'agree', failLabel: '被拒协商数', rateLabel: '协商成功率', dim: 'result', dimLabel: 'negotiation.result' },
+        { title: 'Notification-T 通知', items: notif ? Array.from({ length: notif.count || 1 }, () => ({ result: 'sent', topic: notif.topic, inTok: 0, outTok: 0 })) : [], fail: (i) => i.result !== 'sent', failLabel: '失败通知数', rateLabel: '通知成功率', dim: 'topic', dimLabel: 'notification.topic' },
+        { title: 'Authorization-T 授权', items: Array.from({ length: preauthCount }, (_, i) => ({ result: i < execCount ? 'allowed' : 'denied', op: 'write', inTok: 0, outTok: 0 })), fail: (i) => i.result !== 'allowed', failLabel: '拒绝数', rateLabel: '授权通过率', dim: 'op', dimLabel: 'authorization.policy.operation.type' },
     ];
     const total = groups.reduce((a, g) => a + g.items.length, 0);
     const failedCount = groups.reduce((a, g) => a + g.items.filter(g.fail).length, 0);
@@ -185,7 +194,7 @@ function A2ATTab({ task }) {
                             </div>
                             <div className="obs-type-card-rows">
                                 <div><span className="obs-list-hint">{g.failLabel}</span> <b>{gf}</b> / {gn}</div>
-                                <div><span className="obs-list-hint">token 消耗</span> <b>{fmtInt(gn * 1000)}</b></div>
+                                <div><span className="obs-list-hint">token 消耗</span> <b>{fmtInt(g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0))}</b></div>
                                 {g.title.includes('协商') && <div><span className="obs-list-hint">平均轮数</span> <b>{gn ? (rounds / gn).toFixed(1) : '—'}</b></div>}
                             </div>
                         </div>
