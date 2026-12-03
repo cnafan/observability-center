@@ -99,9 +99,14 @@ function buildSpans(task, opts) {
 
     let cursor = 60 + Math.floor(Math.random() * 80);
     const agents = task.agents.slice(1);
+    task._tokenMap = {};
     agents.forEach((service, idx) => {
         const dur = Math.max(220, Math.floor(total / (agents.length + 1) * (0.5 + Math.random() * 0.9)));
         const fail = opts.error && idx === agents.length - 1;
+        const tokInput = 800 + Math.floor(Math.random() * 2200);
+        const tokOutput = Math.floor(tokInput * (0.3 + Math.random() * 0.5));
+        const tokModel = MODELS[idx % MODELS.length];
+        task._tokenMap[service] = { input: tokInput, output: tokOutput, model: tokModel };
         spans.push({
             spanID: sid(),
             parentSpanID: rootId,
@@ -117,6 +122,9 @@ function buildSpans(task, opts) {
                 'gen_ai.agent.a2at.extension.name': 'task-t',
                 'gen_ai.agent.a2at.task.type': task.taskType,
                 'gen_ai.agent.a2at.task.object': task.runId,
+                'gen_ai.usage.input_tokens': tokInput,
+                'gen_ai.usage.output_tokens': tokOutput,
+                'gen_ai.request.model': tokModel,
                 ...(fail ? { 'error.type': opts.error } : {}),
             },
             status: fail ? 'error' : 'ok',
@@ -333,14 +341,15 @@ function buildTask(idx) {
             status: s.status,
             startOffsetMs: s.startOffsetMs,
         }));
-    task.tokens = agents.slice(0, 3).flatMap((agent, i) => {
-        const model = MODELS[i % MODELS.length];
-        const base = 800 + Math.floor(Math.random() * 2200);
+    task.tokens = agents.slice(0, 3).flatMap((agent) => {
+        const tm = task._tokenMap[agent];
+        if (!tm) return [];
         return [
-            { agent, model, tokenType: 'input', tokens: base },
-            { agent, model, tokenType: 'output', tokens: Math.floor(base * (0.3 + Math.random() * 0.5)) },
+            { agent, model: tm.model, tokenType: 'input', tokens: tm.input },
+            { agent, model: tm.model, tokenType: 'output', tokens: tm.output },
         ];
     });
+    delete task._tokenMap;
 
     // 分类日志：message / workflow / agent（对应 SDK 三类日志信号 → OpenSearch 分索引）
     // 每条日志按 SDK 目录的 log_attributes 携带属性值（与信号属性一同上报）
