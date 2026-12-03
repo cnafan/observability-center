@@ -2,6 +2,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtMs, fmtTime } from '../lib/format';
+import {
+    TOKEN_ATTR_INPUT,
+    TOKEN_ATTR_OUTPUT,
+    TOKEN_ATTR_MODEL,
+    hasTokenUsage,
+    getTokenTotal,
+    isTokenCardKey,
+} from '../lib/token-attrs';
 
 // Body 折叠阈值(px)，与 index.css 中 .obs-logbody-clip 的 max-height 保持一致
 const BODY_COLLAPSE_MAX_PX = 200;
@@ -15,9 +23,40 @@ function formatLogBody(raw) {
     return raw;
 }
 
+function TokenUsageCard({ attrs }) {
+    const inputTokens = attrs[TOKEN_ATTR_INPUT];
+    const outputTokens = attrs[TOKEN_ATTR_OUTPUT];
+    const model = attrs[TOKEN_ATTR_MODEL];
+    const total = getTokenTotal(attrs);
+    return (
+        <div className="obs-token-card">
+            <div className="obs-token-card-head">
+                <span className="obs-token-card-title">LLM Token Usage</span>
+                {model && <span className="obs-token-card-model">{model}</span>}
+            </div>
+            <div className="obs-token-card-body">
+                <div className="obs-token-stat">
+                    <span className="obs-token-stat-label">Input Tokens</span>
+                    <span className="obs-token-stat-value obs-token-stat-input">{inputTokens != null ? inputTokens : '—'}</span>
+                </div>
+                <div className="obs-token-stat">
+                    <span className="obs-token-stat-label">Output Tokens</span>
+                    <span className="obs-token-stat-value obs-token-stat-output">{outputTokens != null ? outputTokens : '—'}</span>
+                </div>
+                <div className="obs-token-stat">
+                    <span className="obs-token-stat-label">Total</span>
+                    <span className="obs-token-stat-value obs-token-stat-total">{(inputTokens != null || outputTokens != null) ? total : '—'}</span>
+                </div>
+            </div>
+        </div>
+    );
+}
+
 export function AttrInspector({ sel, onJumpToLog = null }) {
     const attrs = sel?.attrs || {};
     const keys = Object.keys(attrs).sort();
+    const showCard = hasTokenUsage(attrs);
+    const otherKeys = keys.filter((k) => !(showCard && isTokenCardKey(k)));
     const spanRef = sel?.kind === 'span' ? sel.spanRef : null;
     const spanLogs = sel?.kind === 'span' ? (sel.spanLogs || []) : [];
     const kindName = spanRef ? (SPAN_KIND_NAMES[spanRef.kind] || spanRef.kind || 'Internal') : null;
@@ -106,11 +145,12 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                     </table>
                 </div>
             )}
-            {sel && keys.length > 0 && (
+            {sel && showCard && <TokenUsageCard attrs={attrs} />}
+            {sel && otherKeys.length > 0 && (
                 <table className="obs-ops-table obs-span-attrtable">
                     <thead><tr><th>属性</th><th>值</th></tr></thead>
                     <tbody>
-                        {keys.map((k) => (
+                        {otherKeys.map((k) => (
                             <tr key={k}>
                                 <td className="obs-prom-mono">{k}</td>
                                 <td>{String(attrs[k])}</td>

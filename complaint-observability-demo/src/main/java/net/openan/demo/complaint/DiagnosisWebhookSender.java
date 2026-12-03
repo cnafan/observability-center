@@ -37,12 +37,19 @@ import org.a2aproject.sdk.spec.TaskStatusUpdateEvent;
 final class DiagnosisWebhookSender {
     private final URI endpoint;
     private final Observability observe;
+    private final String agentName;
+    private final String agentVersion;
+    private final String originatingOperation;
 
-    DiagnosisWebhookSender(URI endpoint, Observability observe) {
+    DiagnosisWebhookSender(URI endpoint, Observability observe, String agentName, String agentVersion,
+                            String originatingOperation) {
         if (endpoint == null || !("http".equals(endpoint.getScheme()) || "https".equals(endpoint.getScheme()))
                 || endpoint.getHost() == null) throw new IllegalArgumentException("HTTP webhook URL required");
         this.endpoint = endpoint;
         this.observe = observe;
+        this.agentName = agentName;
+        this.agentVersion = agentVersion;
+        this.originatingOperation = originatingOperation;
     }
 
     void send(DiagnosisCallbacks.Result result) throws IOException {
@@ -52,6 +59,8 @@ final class DiagnosisWebhookSender {
         metadata.put("demo.run_id", result.runId());
         metadata.put("demo.psop_task_id", result.taskId());
         metadata.put("demo.task_id", result.taskId());
+        metadata.put("https://projects.tmforum.org/a2aproject/telecommunication/extensions/Task-T/v1",
+                "1. 诊断结果：" + (result.success() ? "成功" : "失败") + "\n2. 诊断结果详情：" + result.summary());
         Case2BusinessScenario.diagnosisWebhookAttributes()
                 .forEach((key, value) -> metadata.put("demo." + key, value));
         var update = new TaskStatusUpdateEvent(result.a2aTaskId(), new TaskStatus(state), result.a2aContextId(),
@@ -63,10 +72,15 @@ final class DiagnosisWebhookSender {
             throw new IOException("Cannot encode diagnosis status update", error);
         }
         Map<String, Object> attributes = new LinkedHashMap<>();
+        if (originatingOperation != null && !originatingOperation.isBlank())
+            attributes.put("operation.name", originatingOperation);
+        attributes.put("gen_ai.agent.name", agentName);
+        if (agentVersion != null && !agentVersion.isBlank()) attributes.put("gen_ai.agent.version", agentVersion);
         attributes.put("task_id", result.a2aTaskId());
         attributes.put("context_id", result.a2aContextId());
         attributes.put("push_notification.event_kind", "statusUpdate");
         attributes.put("transport", "HTTP+JSON");
+        attributes.put("request", new String(payload, StandardCharsets.UTF_8));
         try (var span = observe.trace("SendPushNotification", SignalKind.CLIENT, attributes);
              var scope = span.makeCurrent()) {
             try {
@@ -82,6 +96,7 @@ final class DiagnosisWebhookSender {
                     connection.setFixedLengthStreamingMode(payload.length);
                     try (var output = connection.getOutputStream()) { output.write(payload); }
                     int status = connection.getResponseCode();
+                    span.attributes(Map.of("response", "{\"http_status\":" + status + "}"));
                     if (status < 200 || status >= 300) throw new IOException("Webhook returned HTTP " + status);
                     span.ok();
                 } finally {

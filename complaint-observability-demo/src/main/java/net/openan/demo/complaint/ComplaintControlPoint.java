@@ -50,6 +50,16 @@ final class ComplaintControlPoint implements ControlPoint {
     }
 
     @Override
+    public Boolean workflowAutomated(boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
+    public Boolean stepAutomated(String stepName, boolean success) {
+        return success ? Boolean.TRUE : null;
+    }
+
+    @Override
     public CompletableFuture<MessageContent> onTask(TaskRequest request) {
         return CompletableFuture.supplyAsync(() -> {
             String instruction = Case2BusinessScenario.enrichInstruction(
@@ -57,8 +67,13 @@ final class ComplaintControlPoint implements ControlPoint {
                     request.getStepName(),
                     request.getSkill(),
                     request.getInstruction());
-            MetadataContent encoded = taskT.encodeForSkill(request.getSkill(), instruction);
+            taskT.beginUsage();
+            MetadataContent encoded;
+            Map<String, Object> usage;
+            try { encoded = taskT.encodeForSkill(request.getSkill(), instruction); }
+            finally { usage = taskT.endUsage(); }
             Map<String, Object> metadata = new LinkedHashMap<>(encoded.buildMetadataContent());
+            if (!usage.isEmpty()) metadata.put("demo.prompt_usage", usage);
             metadata.put("demo.run_id", runId);
             metadata.put("demo.task_id", request.getTaskId());
             metadata.put("demo.step", request.getStepName());

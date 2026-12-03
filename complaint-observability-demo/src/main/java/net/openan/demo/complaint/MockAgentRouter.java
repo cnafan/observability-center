@@ -47,10 +47,11 @@ final class MockAgentRouter {
     void startRestorationStream(String runId, org.a2aproject.sdk.server.tasks.AgentEmitter emitter) {
         RestorationStreams.register(runId, emitter, observe);
     }
-    void sendDiagnosisCallback(Map<String, Object> metadata, SendMessageResult result) throws java.io.IOException {
+    void sendDiagnosisCallback(Map<String, Object> metadata, SendMessageResult result,
+            String agentName, String agentVersion, String originatingOperation) throws java.io.IOException {
         String base = System.getProperty("demo.waimo.url", "http://127.0.0.1:9104");
         String url = System.getProperty("demo.diagnosis.webhook", base + "/callbacks/diagnosis");
-        new DiagnosisWebhookSender(java.net.URI.create(url), observe).send(new DiagnosisCallbacks.Result(
+        new DiagnosisWebhookSender(java.net.URI.create(url), observe, agentName, agentVersion, originatingOperation).send(new DiagnosisCallbacks.Result(
                 String.valueOf(metadata.get("demo.run_id")), String.valueOf(metadata.get("demo.task_id")),
                 result.getFailureCode() == null, result.getText() == null ? "" : result.getText(),
                 String.valueOf(metadata.get("demo.a2a_task_id")), String.valueOf(metadata.get("demo.a2a_context_id"))));
@@ -142,12 +143,16 @@ final class MockAgentRouter {
     attributes.put("operation.name", operation);
     try (ObservationSpan server = observe.trace(operation, SignalKind.SERVER, attributes)) {
       if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server, attributes);
+      Object requestBody = protocolAttributes.get("request");
+      if (requestBody instanceof String requestJson) {
+        observe.log("message", LogSeverity.INFO, requestJson, messageAttributes(metadata, skill, step), server);
+      }
       SendMessageResult result = dispatchOnServer(
           agentName, content, step, skill, runId, started, metadata, attributes, server);
       if ("Transport Complaint Agent".equals(agentName) && "Leased-Line Complaint Diagnosis".equals(skill)) {
         try (var scope = server.makeCurrent()) {
           try {
-            sendDiagnosisCallback(metadata, result);
+            sendDiagnosisCallback(metadata, result, agentName, (String) protocolAttributes.get("gen_ai.agent.version"), operation);
           } catch (java.io.IOException error) {
             server.error(error);
             return SendMessageResult.builder().taskState("TASK_STATE_FAILED")
@@ -170,7 +175,12 @@ final class MockAgentRouter {
       Map<String, Object> attributes,
       ObservationSpan server) {
                 String prompt = extractPrompt(content);
-    PromptComplianceResult compliance = isTaskT(metadata) ? taskT.validate(prompt) : null;
+    PromptComplianceResult compliance = null;
+    if (isTaskT(metadata)) {
+      taskT.beginUsage();
+      try { compliance = taskT.validate(prompt); }
+      finally { server.attributes(taskT.endUsage()); }
+    }
     if (compliance != null && !compliance.success()) {
       String detail =
           compliance.failure() == null
@@ -434,11 +444,16 @@ final class MockAgentRouter {
                     Map.of("gen_ai.agent.name", agentName, "substep.name", skill, "substep.status", "running"), substep);
             SendMessageResult result = process(agentName, step, skill, prompt, runId, substep, attributes, started, content);
             boolean success = result.getFailureCode() == null;
-            substep.attributes(Map.of("substep.status", success ? "completed" : "failed"));
+            if (success) substep.attributes(Map.of("substep.status", "completed", "substep.automated", true));
+            else substep.attributes(Map.of("substep.status", "failed"));
+            Map<String, Object> completedAttributes = new LinkedHashMap<>();
+            completedAttributes.put("gen_ai.agent.name", agentName);
+            completedAttributes.put("substep.name", skill);
+            completedAttributes.put("substep.status", success ? "completed" : "failed");
+            if (success) completedAttributes.put("substep.automated", true);
             observe.log("substep", success ? LogSeverity.INFO : LogSeverity.ERROR,
                     success ? "Remote agent substep completed: " + skill : result.getFailureMessage(),
-                    Map.of("gen_ai.agent.name", agentName, "substep.name", skill,
-                            "substep.status", success ? "completed" : "failed"), substep);
+                    completedAttributes, substep);
             if (success) substep.ok(); else substep.error();
             return result;
         }
@@ -464,6 +479,9 @@ final class MockAgentRouter {
         String negotiationId = String.valueOf(context.get("negotiationId"));
         String taskId = UUID.randomUUID().toString();
         Map<String, Object> metadata = new LinkedHashMap<>();
+        // Carry the actual negotiation SDK payload on the wire, in addition to
+        // the demo's internal correlation fields.
+        metadata.putAll(payload);
         metadata.put("demo.run_id", runId);
         metadata.put("demo.task_id", taskId);
         metadata.put("demo.step", "双侧根因定位");
@@ -485,7 +503,8 @@ final class MockAgentRouter {
         SendMessageResult result;
         try (var scope = parent.makeCurrent()) {
             result = regionalClient.sendTask("Transport Complaint Agent", new MessageContent(
-                    List.of(new TextPart(requestText)), metadata, Set.of())).join();
+                    List.of(new TextPart(requestText)), metadata,
+                    Set.of("https://projects.tmforum.org/a2aproject/telecommunication/extensions/Negotiation-T/NL/v1"))).join();
         } catch (CompletionException error) {
             return SendMessageResult.builder().taskState("TASK_STATE_FAILED").failureCode("negotiation.transport").failureMessage(error.toString()).build();
         }
@@ -686,8 +705,13 @@ final class MockAgentRouter {
             String operation,
             String runId,
             ObservationSpan parent) {
-        MetadataContent encoded = taskT.encode("Execute " + operation + " for complaint " + runId);
+        taskT.beginUsage();
+        MetadataContent encoded;
+        Map<String, Object> usage;
+        try { encoded = taskT.encode("Execute " + operation + " for complaint " + runId); }
+        finally { usage = taskT.endUsage(); }
         Map<String, Object> metadata = new java.util.LinkedHashMap<>(encoded.buildMetadataContent());
+        if (!usage.isEmpty()) metadata.put("demo.prompt_usage", usage);
         String taskId = UUID.randomUUID().toString();
         if (traceParents != null) {
             traceParents.register(taskId, parent);

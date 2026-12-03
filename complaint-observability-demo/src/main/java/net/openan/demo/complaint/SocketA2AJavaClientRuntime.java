@@ -156,6 +156,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                 try (var scope = clientSpan.makeCurrent()) {
                     try {
                         EventKind response = transport.sendMessage(params, callContext);
+                        logA2AResponse(params, response, clientSpan);
                         Map<String, Object> responseAttributes = new LinkedHashMap<>();
                         responseAttributes.put("response", A2AObservationAttributes.response(response));
                         clientSpan.attributes(responseAttributes);
@@ -210,6 +211,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         try (ObservationSpan span = startClientSpan(card, request); var scope = span.makeCurrent()) {
             try {
                 EventKind accepted = transport.sendMessage(request, callContext);
+                logA2AResponse(request, accepted, span);
                 span.attributes(Map.of("response", A2AObservationAttributes.response(accepted)));
                 if (!(accepted instanceof Task task) || task.status() == null
                         || task.status().state() == TaskState.TASK_STATE_FAILED
@@ -247,6 +249,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         if (!result.success()) throw new IOException("Diagnosis failed");
         if (result.summary() == null || result.summary().isBlank()) throw new IOException("Diagnosis result is missing");
         Map<String, Object> restorationMetadata = new LinkedHashMap<>(metadata);
+        restorationMetadata.remove("demo.prompt_usage");
         restorationMetadata.keySet().removeIf(key -> key.startsWith("demo.story."));
         restorationMetadata.put("demo.skill", "Leased-Line Complaint Restoration");
         restorationMetadata.put("demo.task_id", UUID.randomUUID().toString());
@@ -290,6 +293,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
                     ClientEvent event = toClientEvent((EventKind) update);
                     try (ObservationSpan item = observe.trace("SendStreamingMessage-event", SignalKind.CLIENT,
                             A2AObservationAttributes.streamingEvent(agentCard, params, (EventKind) update), span)) {
+                        logA2AResponse(params, (EventKind) update, item);
                         events.add(event);
                         if (update instanceof TaskArtifactUpdateEvent artifact && artifact.artifact() != null) {
                             String stage = artifact.artifact().name();
@@ -366,6 +370,16 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             }
         }
         return observe.trace("SendMessage", SignalKind.CLIENT, attributes);
+    }
+
+    private void logA2AResponse(MessageSendParams params, EventKind response, ObservationSpan span) {
+        if (observe == null || params.message() == null || params.message().metadata() == null) return;
+        Map<String, Object> metadata = params.message().metadata();
+        if (!metadata.containsKey("demo.extension.name")) return;
+        Map<String, Object> attributes = new LinkedHashMap<>();
+        addExtensionAttributes(attributes, metadata);
+        observe.log("message", net.openan.observability.LogSeverity.INFO,
+                A2AObservationAttributes.response(response), attributes, span);
     }
 
     private static void addExtensionAttributes(Map<String, Object> attributes, Map<String, Object> metadata) {

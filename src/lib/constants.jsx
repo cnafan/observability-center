@@ -1,4 +1,5 @@
-﻿import { LangfuseMark } from '../ui/icons';
+import React from 'react';
+import { LangfuseMark } from '../ui/icons';
 
 export const DEFAULT_LANGFUSE_URL = 'http://47.236.98.226:9012';
 

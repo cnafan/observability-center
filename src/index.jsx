@@ -65,7 +65,7 @@ export default function ObservationCenterPlugin() {
             </div>
 
             {selected && view === 'business' ? (
-                <BusinessObservationView task={detailTask} onBack={backToList} loading={detailLoading} error={detailError} />
+                <BusinessObservationView task={detailTask} dataset={tasks.dataset} onBack={backToList} loading={detailLoading} error={detailError} />
             ) : selected ? (
                 <TaskDetailView
                     task={detailTask}

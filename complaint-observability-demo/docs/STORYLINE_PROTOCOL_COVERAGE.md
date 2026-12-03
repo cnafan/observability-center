@@ -1,5 +1,13 @@
 # Case 2 故事线与协议覆盖
 
+## 报文内容和故事原文的关系
+
+本 Demo 的 A2A 请求来自运行时生成的真实 `Message`；Span 的 `request` 与接收侧 `message` 日志使用同一份经脱敏的 JSON，包含 `message`、`messageId`、`contextId`、`role`、`parts`、协议扩展和 APL 元数据。`demo.*` 内部运行字段从观测报文副本中移除，原始网络请求与任务关联信息不因此改变。`response` 对实际 A2A 响应和流事件使用 SDK 序列化后的 JSON；业务执行器内部结果仍使用摘要，不能当作原始网络报文。
+
+故事文件是业务和格式参考，Demo 并未逐字重放所有消息。例如 #2 使用当前 A2A-T SDK 的 `Task-T/network-layer/private-line-complaint/v1` 模板，故事文件写的是 `Task-T/network-layer/complaint-diagnosis/v1`；#4/#5 在 Demo 中使用实际的 `SendMessage`，故事文件示例为流式请求；#10 为 webhook 状态更新，#13/#15 为本地 fixture。协商使用当前 SDK 生成的 `Negotiation-T/NL/v1` 载荷，包含协商 ID、轮次、状态和信息项，其格式与故事文件中的 APL 文本不完全相同。这些差异不应在观测层伪装成已在网络上传输的故事报文。
+
+当前 SDK 对 A2A `request`、`response` 和 `message` 日志正文进行脱敏后最多保留 16384 个字符；更长数据仍可能被截断。其他字符串字段的 2048 字符限制不变。演示数据不应包含真实凭证或真实客户敏感信息。
+
 本 Demo 依据 [Case 2 A2A-T 协作日志](a2a-t-messages.md)补充固定业务上下文和消息级观测属性。成功路径覆盖广州专线投诉 `WO-20261028-5829`、电路 `广汕VC-8526`、产品 `30122075634`。粤西端口在协商前为 `P10003-C01-1-1-ETH`，Transport 回复 `cvlan=409` 后用于诊断和抢通；粤东端口为 `P10004-D01-1-1-ETH.353`。
 
 ## 故事消息与 Demo 执行映射

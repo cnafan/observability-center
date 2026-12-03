@@ -265,6 +265,19 @@ function Get-TraceVerification {
         })
     $notificationsPresent = $notificationPairs.Count -ge $requiredNotifications
     $pushSpans = @($spans | Where-Object { $_.name -eq 'SendPushNotification' -and $_.kind -eq 3 -and $_.serviceName -eq 'complaint-transport' })
+    $pushAttributesComplete = $pushSpans.Count -eq 1 -and @('gen_ai.agent.a2a.operation.name',
+        'gen_ai.agent.name', 'gen_ai.agent.version', 'gen_ai.agent.a2a.request',
+        'gen_ai.agent.a2a.response', 'gen_ai.agent.a2a.task_id', 'gen_ai.agent.a2a.context_id',
+        'gen_ai.agent.a2a.push_notification.event_kind', 'gen_ai.agent.a2a.transport' | Where-Object {
+            -not $pushSpans[0].attributes.ContainsKey($_)
+        }).Count -eq 0
+    $pushOriginMatches = $false
+    if ($pushSpans.Count -eq 1 -and $spanById.ContainsKey([string]$pushSpans[0].parentSpanId)) {
+        $pushParent = $spanById[[string]$pushSpans[0].parentSpanId]
+        $pushOriginMatches = $pushSpans[0].attributes['gen_ai.agent.a2a.operation.name'] -eq
+            $pushParent.attributes['gen_ai.agent.a2a.operation.name'] -and
+            -not [string]::IsNullOrWhiteSpace($pushParent.attributes['gen_ai.agent.a2a.operation.name'])
+    }
     $streamClients = @($spans | Where-Object { $_.name -eq 'SendStreamingMessage' -and $_.kind -eq 3 -and $_.serviceName -eq 'complaint-waimo' })
     $streamServers = @($spans | Where-Object { $_.name -eq 'SendStreamingMessage' -and $_.kind -eq 2 -and $_.serviceName -eq 'complaint-transport' })
     $streamLinked = if ($Case -eq 'diagnosis-failed') { $streamClients.Count -eq 0 -and $streamServers.Count -eq 0 } else {
@@ -290,6 +303,36 @@ function Get-TraceVerification {
         $validChildren
     }
     $authorizationPresent = $Case -eq 'diagnosis-failed' -or $missingAuthorizationStages.Count -eq 0
+    $invalidPayloads = @(
+        foreach ($span in $spans) {
+            foreach ($key in @('gen_ai.agent.a2a.request', 'gen_ai.agent.a2a.response')) {
+                $payload = $span.attributes[$key]
+                if ($payload -is [string] -and ($payload.StartsWith('{') -or $payload.StartsWith('['))) {
+                    try { $null = $payload | ConvertFrom-Json -ErrorAction Stop }
+                    catch { [pscustomobject]@{ spanId = $span.spanId; name = $span.name; field = $key } }
+                }
+            }
+        }
+    )
+    $requestPayloads = @($spans | Where-Object { $_.name -in @('SendMessage', 'SendStreamingMessage') -and
+        $_.attributes['gen_ai.agent.a2a.request'] -match '"message"' })
+    $taskAplPresent = @($requestPayloads | Where-Object {
+        $_.attributes['gen_ai.agent.a2a.request'] -match 'Task-T/v1' -and
+        $_.attributes['gen_ai.agent.a2a.request'] -match '任务类型'
+    }).Count -gt 0
+    $negotiationPayloadPresent = @($requestPayloads | Where-Object {
+        $_.attributes['gen_ai.agent.a2a.request'] -match 'Negotiation-T/NL/v1' -and
+        $_.attributes['gen_ai.agent.a2a.request'] -match 'negotiationId'
+    }).Count -gt 0
+    $usagePresent = if ($Case -ne 'success') { $true } else {
+        $clientUsage = @($waimoDiagnosticSendMessages | Where-Object {
+            $_.attributes.ContainsKey('gen_ai.usage.input_tokens') -and $_.attributes.ContainsKey('gen_ai.usage.output_tokens')
+        }).Count -gt 0
+        $serverUsage = @($streamServers | Where-Object {
+            $_.attributes.ContainsKey('gen_ai.usage.input_tokens') -and $_.attributes.ContainsKey('gen_ai.usage.output_tokens')
+        }).Count -gt 0
+        $clientUsage -and $serverUsage
+    }
     $valid = $spans.Count -gt 0 `
         -and $traceIds.Count -eq 1 `
         -and $workflowSpans.Count -gt 0 `
@@ -307,8 +350,14 @@ function Get-TraceVerification {
         -and $negotiationPresent `
         -and $notificationsPresent `
         -and $pushSpans.Count -eq 1 `
+        -and $pushAttributesComplete `
+        -and $pushOriginMatches `
         -and $streamLinked `
         -and $streamChildrenPresent `
+        -and $usagePresent `
+        -and $invalidPayloads.Count -eq 0 `
+        -and $taskAplPresent `
+        -and ($Case -ne 'success' -or $negotiationPayloadPresent) `
         -and $authorizationPresent
     return [pscustomobject]@{
         valid = $valid
@@ -340,8 +389,14 @@ function Get-TraceVerification {
         notificationPairCount = $notificationPairs.Count
         notificationsPresent = $notificationsPresent
         pushNotificationCount = $pushSpans.Count
+        pushAttributesComplete = $pushAttributesComplete
+        pushOriginMatches = $pushOriginMatches
         streamLinked = $streamLinked
         streamChildrenPresent = $streamChildrenPresent
+        usagePresent = $usagePresent
+        invalidPayloads = $invalidPayloads
+        taskAplPresent = $taskAplPresent
+        negotiationPayloadPresent = $negotiationPayloadPresent
         authorizationPresent = $authorizationPresent
         missingAuthorizationStages = $missingAuthorizationStages
         spans = $spans
