@@ -74,7 +74,25 @@ function AutoBadge({ automated }) {
 
 /* ────────────────────────── Workflow Tab ────────────────────────── */
 
+function SortSeg({ mode, onChange }) {
+    const opts = [['time', '按发生时间'], ['desc', '倒序'], ['asc', '正序']];
+    return (
+        <div className="obs-subtabs">
+            {opts.map(([k, l]) => (
+                <button key={k} className={`obs-subtab ${mode === k ? 'obs-subtab-active' : ''}`} onClick={() => onChange(k)}>{l}</button>
+            ))}
+        </div>
+    );
+}
+
+function sortSteps(arr, value, mode) {
+    const order = new Map(arr.map((s, i) => [s, i]));
+    return [...arr].sort((a, b) => mode === 'desc' ? value(b) - value(a) : mode === 'asc' ? value(a) - value(b) : order.get(a) - order.get(b));
+}
+
 function WorkflowTab({ task }) {
+    const [msSort, setMsSort] = useState('time');
+    const [tokSort, setTokSort] = useState('time');
     const steps = task.steps || [];
     const n = steps.length;
     const failed = steps.filter((s) => s.status === 'error').length;
@@ -106,6 +124,9 @@ function WorkflowTab({ task }) {
     const tokAll = tokIn + tokOut;
     const maxTok = Math.max(...Object.values(stepTokMap), 1);
 
+    const msSorted = sortSteps(stepsWithAuto, (s) => s.durationMs, msSort);
+    const tokSorted = sortSteps(stepsWithAuto, (s) => stepTokMap[s.name] || 0, tokSort);
+
     return (
         <DimBlock name="Step 指标" note="按 workflow.step.name">
             <div className="obs-biz-kpis">
@@ -116,17 +137,21 @@ function WorkflowTab({ task }) {
                 <BizKpi label="步骤成功率" value={n ? `${Math.round(((n - failed) / n) * 100)}%` : '—'} cls={failed ? 'warn' : 'ok'} sub={n ? `${n - failed}/${n}` : ''} />
             </div>
             <div className="obs-biz-grid">
-                <Panel title="各步骤耗时">
+                <Panel title="各步骤耗时" note={<SortSeg mode={msSort} onChange={setMsSort} />}>
                     <div className="obs-biz-steps">
-                        {stepsWithAuto.map((s, i) => (
-                            <StepRow key={i} s={s} idx={i} bar={msBar(s.durationMs / maxMs, s.status === 'error')}
-                                right={<>{fmtMs(s.durationMs)} <StatusPill status={s.status} /></>} />
-                        ))}
+                        {msSorted.map((s) => {
+                            const i = stepsWithAuto.indexOf(s);
+                            return (
+                                <StepRow key={i} s={s} idx={i} bar={msBar(s.durationMs / maxMs, s.status === 'error')}
+                                    right={<>{fmtMs(s.durationMs)} <StatusPill status={s.status} /></>} />
+                            );
+                        })}
                     </div>
                 </Panel>
-                <Panel title="各步骤 token">
+                <Panel title="各步骤 token" note={<SortSeg mode={tokSort} onChange={setTokSort} />}>
                     <div className="obs-biz-steps">
-                        {stepsWithAuto.map((s, i) => {
+                        {tokSorted.map((s) => {
+                            const i = stepsWithAuto.indexOf(s);
                             const tok = stepTokMap[s.name] || 0;
                             const a = agentTokMap[s.owner] || { in: 0, out: 0 };
                             const sIn = a.in;
