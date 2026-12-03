@@ -2336,6 +2336,7 @@ html.dark .tobs-card-foot {
 .obs-metric-bar-track { flex: 1 1 auto; height: 12px; border-radius: 4px; background: rgba(127, 127, 127, 0.18); overflow: hidden; }
 .obs-metric-bar-fill { display: block; height: 100%; border-radius: 4px; background: #2563eb; }
 .obs-metric-bar-val { flex: 0 0 auto; font-size: 12px; opacity: .75; white-space: nowrap; }
+
 /* ---- 指标卡片视图（metric cards） ---- */
 .obs-mcards {
     display: grid;
@@ -2392,3 +2393,90 @@ html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba
 }
 .obs-spanlogs { margin-top: 10px; }
 .obs-spanlogs-body { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ========== Token Usage Card (Trace → Span 属性查看器) ========== */
+
+.obs-token-card {
+    border: 1px solid rgba(99, 102, 241, 0.25);
+    border-radius: 8px;
+    padding: 10px 14px;
+    margin-bottom: 12px;
+    background: rgba(99, 102, 241, 0.06);
+}
+
+.obs-token-card-head {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 8px;
+}
+
+.obs-token-card-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: #6366f1;
+}
+
+.obs-token-card-model {
+    font-size: 12px;
+    font-family: monospace;
+    color: #6b7280;
+    background: rgba(99, 102, 241, 0.1);
+    border-radius: 4px;
+    padding: 1px 6px;
+}
+
+.obs-token-card-body {
+    display: flex;
+    gap: 16px;
+}
+
+.obs-token-stat {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+
+.obs-token-stat-label {
+    font-size: 11px;
+    color: #9ca3af;
+}
+
+.obs-token-stat-value {
+    font-size: 18px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+}
+
+.obs-token-stat-input { color: #2563eb; }
+.obs-token-stat-output { color: #7c3aed; }
+.obs-token-stat-total { color: #059669; }
+
+/* ========== Token Pill (Span 行内标签) ========== */
+
+.obs-pill-token {
+    font-size: 11px;
+    font-weight: 600;
+    color: #6366f1;
+    background: rgba(99, 102, 241, 0.1);
+    border: 1px solid rgba(99, 102, 241, 0.2);
+    border-radius: 4px;
+    padding: 0 6px;
+    white-space: nowrap;
+    cursor: default;
+}
+
+html.dark .obs-token-card {
+    border-color: rgba(99, 102, 241, 0.3);
+    background: rgba(99, 102, 241, 0.1);
+}
+
+html.dark .obs-token-stat-label { color: #6b7280; }
+html.dark .obs-token-stat-input { color: #60a5fa; }
+html.dark .obs-token-stat-output { color: #c084fc; }
+html.dark .obs-token-stat-total { color: #34d399; }
+html.dark .obs-pill-token {
+    color: #a5b4fc;
+    background: rgba(99, 102, 241, 0.15);
+    border-color: rgba(99, 102, 241, 0.25);
+}
