@@ -1,6 +1,7 @@
 import React from 'react';
 import { useEffect, useState } from 'react';
-import { getPromBaseUrl } from '../lib/config';
+import { getObsConfig } from '../lib/config';
+import { createObsClient } from '../services/obs-api';
 import {
     METRIC_RETENTION_MS,
     fetchAuthorizationExecuteCount,
@@ -20,7 +21,6 @@ import {
     fetchTaskDuration,
     fetchWorkflowCount,
     fetchWorkflowDuration,
-    runWindow,
 } from '../services/prom-query';
 
 /** 服务固定配色（与图表序列配色一致；west/east 是 Agent 角色，不产生 workflow 指标）。 */
@@ -48,26 +48,22 @@ function truncateLabel(s, head = 2, tail = 6) {
     return t.length <= head + tail + 1 ? t : `${t.slice(0, head)}…${t.slice(-tail)}`;
 }
 
-/** 定稿指标卡共用的取数状态机：run 时间窗直查 + 48h 过期 + 序列缺失 / 查询失败降级（定稿 §7）。 */
-function useRunMetric(task, nextStartedAt, fetch) {
+/** 定稿指标卡共用的取数状态机：查询服务 run 窗口取数 + 48h 过期 + 序列缺失 / 查询失败降级（定稿 §7）。 */
+function useRunMetric(task, fetch) {
     const [state, setState] = useState({ status: 'loading' });
     useEffect(() => {
-        const win = runWindow(task, nextStartedAt);
-        if (!win) {
-            setState({ status: 'error', message: '执行记录缺少开始时间，无法确定本 run 查询窗口' });
-            return;
-        }
-        if (Date.now() - win.startMs > METRIC_RETENTION_MS) {
+        const startMs = Date.parse(task?.startedAt);
+        if (Number.isFinite(startMs) && Date.now() - startMs > METRIC_RETENTION_MS) {
             setState({ status: 'expired' });
             return;
         }
         let alive = true;
         setState({ status: 'loading' });
-        fetch(getPromBaseUrl(), win)
+        fetch(createObsClient(getObsConfig()), task?.runId)
             .then((rows) => { if (alive) setState(rows.length ? { status: 'ok', rows } : { status: 'empty' }); })
             .catch((e) => { if (alive) setState({ status: 'error', message: e?.message || String(e) }); });
         return () => { alive = false; };
-    }, [task?.startedAt, task?.durationMs, nextStartedAt]);
+    }, [task?.runId]);
     return state;
 }
 
@@ -95,8 +91,8 @@ function FinalizedCard({ metric, state, children }) {
  * 定稿卡片 · gen_ai.agent.a2at.workflow.duration（定稿 §2）。
  * x = service_name，y = 平均耗时 ms（零基线）；count 不上版面放 tooltip。
  */
-export function WorkflowDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchWorkflowDuration);
+export function WorkflowDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchWorkflowDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -127,8 +123,8 @@ export function WorkflowDurationCard({ metric, task, nextStartedAt }) {
  * waimo 柱 1 次 failed → 整柱红）。y 整数刻度、零基线；标签 §1 截断。
  * tooltip：workflow.type、status 分计、次数。
  */
-export function WorkflowCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchWorkflowCount);
+export function WorkflowCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchWorkflowCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -180,8 +176,8 @@ function stepBarsRow(r, value, tip) {
  * 柱色按 service（legend）；status 不进展示维度，合并进 tooltip。
  * metric 无步骤名 label（SDK 缺口），步骤名明细看 trace 的 step.<name> span。
  */
-export function StepDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchStepDuration);
+export function StepDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchStepDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -206,8 +202,8 @@ export function StepDurationCard({ metric, task, nextStartedAt }) {
  * 升级为**可见堆叠**：failed 段（红色）在柱底、success 段（service 色）在上，柱高 = 总次数、
  * 柱顶标总数；tooltip 列各 status 计数。y 整数刻度、零基线。
  */
-export function StepCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchStepCount);
+export function StepCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchStepCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -244,8 +240,8 @@ export function StepCountCard({ metric, task, nextStartedAt }) {
  * （§1 统一截断规则，原始值）；柱色按 service（legend）；单位 s（metric 原单位不换算），
  * 柱顶数值 2 位小数；count 仅进 tooltip。无 status 维度；East 无柱正常。
  */
-export function ClientOperationDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchClientOperationDuration);
+export function ClientOperationDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchClientOperationDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -278,8 +274,8 @@ export function ClientOperationDurationCard({ metric, task, nextStartedAt }) {
  * 柱色按 service（legend）；零基线、柱顶数值、单位 ms；East 有柱（East 作为 Agent 处理任务）；
  * status 仅进 tooltip；denied run 抢通任务无序列，不渲染。
  */
-export function TaskDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchTaskDuration);
+export function TaskDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchTaskDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -319,8 +315,8 @@ function taskBarsRow(r, value, tip) {
  * 每任务单一终态 → 退化为失败任务整柱红（diagnosis-failed run 的 west 诊断任务柱为红色）。
  * 柱高 = 总次数；tooltip：service、task_type、task_object（完整原始值）、task_status、次数。
  */
-export function TaskCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchTaskCount);
+export function TaskCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchTaskCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -355,8 +351,8 @@ export function TaskCountCard({ metric, task, nextStartedAt }) {
  * denied / diagnosis-failed run 无流式调用 → 无序列，走"本 run 无此指标观测"降级，不渲染空图。
  * 与 §6 卡的 SendStreamingMessage 柱同源同值（同一调用的两个视角，交叉可对账）。
  */
-export function StreamingDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchStreamingDuration);
+export function StreamingDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchStreamingDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -390,8 +386,8 @@ export function StreamingDurationCard({ metric, task, nextStartedAt }) {
  * negotiation_result → tooltip（同 status 待遇）；tooltip：negotiation_id（完整 UUID）、result、rounds。
  * 无协商的 run → 无序列，走"本 run 无此指标观测"降级，不渲染空图。
  */
-export function NegotiationRoundsCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchNegotiationRounds);
+export function NegotiationRoundsCard({ metric, task }) {
+    const state = useRunMetric(task, fetchNegotiationRounds);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -426,8 +422,8 @@ const FAILED_COLOR = '#dc2626';
  * 该 counter 无 negotiation_id label（仅 rounds 直方图携带），与 §10 rounds 卡类目不对齐——语义使然。
  * 无协商的 run → 无序列，走"本 run 无此指标观测"降级。
  */
-export function NegotiationCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchNegotiationCount);
+export function NegotiationCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchNegotiationCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -469,8 +465,8 @@ export function NegotiationCountCard({ metric, task, nextStartedAt }) {
  * tooltip：topic（标题行完整原始值）、service、sent 数、failed 数。
  * denied / diagnosis-failed 流程早停无通知 → 无序列，走"本 run 无此指标观测"降级。
  */
-export function NotificationCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchNotificationCount);
+export function NotificationCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchNotificationCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -510,8 +506,8 @@ export function NotificationCountCard({ metric, task, nextStartedAt }) {
  * diagnosis-failed run 两卡均无序列，走"本 run 无此指标观测"降级。
  */
 function makeAuthorizationCountCard(fetch, caption) {
-    return function AuthorizationCountCard({ metric, task, nextStartedAt }) {
-        const state = useRunMetric(task, nextStartedAt, fetch);
+    return function AuthorizationCountCard({ metric, task }) {
+        const state = useRunMetric(task, fetch);
         return (
             <FinalizedCard metric={metric} state={state}>
                 {(rows) => (
@@ -558,8 +554,8 @@ export const AuthorizationExecuteCountCard = makeAuthorizationCountCard(fetchAut
  * 授权拒绝也记录耗时，denied run 本卡正常渲染）。同类目多 result 不处理（demo 每 run 恰好 1 次）。
  * tooltip：operation type（标题行）、service、result、count、sum。
  */
-export function AuthorizationPreauthorizeDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchAuthorizationPreauthorizeDuration);
+export function AuthorizationPreauthorizeDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchAuthorizationPreauthorizeDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -592,8 +588,8 @@ export function AuthorizationPreauthorizeDurationCard({ metric, task, nextStarte
  * y = 平均耗时 ms（零基线、柱顶整数）；tooltip：service、count、sum、各 status 计数。
  * metric 无子步骤名 label（SDK 缺口），明细看 trace 的 substep.<name> span。
  */
-export function SubstepDurationCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchSubstepDuration);
+export function SubstepDurationCard({ metric, task }) {
+    const state = useRunMetric(task, fetchSubstepDuration);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -618,8 +614,8 @@ export function SubstepDurationCard({ metric, task, nextStartedAt }) {
  * denied run 的 success/failed 混合普遍，红段真实渲染。y 整数刻度、零基线。
  * tooltip：service、各 status 计数、次数。
  */
-export function SubstepCountCard({ metric, task, nextStartedAt }) {
-    const state = useRunMetric(task, nextStartedAt, fetchSubstepCount);
+export function SubstepCountCard({ metric, task }) {
+    const state = useRunMetric(task, fetchSubstepCount);
     return (
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
@@ -657,8 +653,8 @@ export function SubstepCountCard({ metric, task, nextStartedAt }) {
  * tooltip 永远放全部五维度完整原始值 + 精确 token 数。无堆叠、无合并（消耗量 counter，非次数 counter）。
  */
 function makeInferenceTokensCard(direction, caption) {
-    return function InferenceTokensCard({ metric, task, nextStartedAt }) {
-        const state = useRunMetric(task, nextStartedAt, (base, win) => fetchInferenceTokens(base, win, direction));
+    return function InferenceTokensCard({ metric, task }) {
+        const state = useRunMetric(task, (client, runId) => fetchInferenceTokens(client, runId, direction));
         return (
             <FinalizedCard metric={metric} state={state}>
                 {(rows) => (

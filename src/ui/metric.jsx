@@ -182,9 +182,9 @@ const BREAKDOWN_LABEL_TEXT = {
 };
 
 /** 单指标卡片：名称 + 含义 + 类型/单位 + 头部值 + 图表（有分解时用竖向柱状图，横轴为分解维度值）。 */
-function MetricCard({ metric, task, charts, usingApi, dataset, nextStartedAt }) {
+function MetricCard({ metric, task, charts, usingApi, dataset }) {
     const Finalized = usingApi ? FINALIZED_METRIC_CARDS[metric.name] : null;
-    if (Finalized) return <Finalized metric={metric} task={task} nextStartedAt={nextStartedAt} />;
+    if (Finalized) return <Finalized metric={metric} task={task} />;
     const resolved = usingApi ? resolveMetricCharts(metric.name, charts) : null;
     const missing = usingApi && resolved && resolved.status !== 'ok';
     const missingText = {
@@ -256,18 +256,6 @@ function MetricCard({ metric, task, charts, usingApi, dataset, nextStartedAt }) 
     );
 }
 
-/** 下一个 run 的 startedAt（连跑封顶用）：列表元数据里晚于本 run 的最早一条；无则 null。 */
-function nextRunStartedAt(dataset, startedAt) {
-    const startMs = Date.parse(startedAt);
-    if (!Number.isFinite(startMs)) return null;
-    let min = null;
-    for (const t of dataset?.tasks || []) {
-        const ms = Date.parse(t?.startedAt);
-        if (Number.isFinite(ms) && ms > startMs && (min == null || ms < min)) min = ms;
-    }
-    return min == null ? null : new Date(min).toISOString();
-}
-
 /**
  * API / 模拟两种模式下统一的指标卡片视图：
  * 顶部一行采集信息，下面按维度（协作工作流 / A2A-T 消息 / Agent）分区展示各自的指标卡片，
@@ -278,13 +266,11 @@ export function MetricPromTab({ task, dataset, charts = null }) {
     const collection = dataset?.collection;
     const allMetrics = METRIC_GROUPS.flatMap((g) => g.metrics);
     const rangeLabel = collection ? (collection.windowMin >= 60 ? `${collection.windowMin / 60}h` : `${collection.windowMin}m`) : '5m';
-    const nextStartedAt = usingApi ? nextRunStartedAt(dataset, task.startedAt) : null;
     return (
         <>
             <div className="obs-attr-row obs-attr-row-note">
                 <span className="obs-attr-row-label">采集：</span>
                 <AttrChip k="周期" v={collection?.intervalSec ? `${collection.intervalSec}s` : '15s'} />
-                <AttrChip k="折线窗口" v={rangeLabel} />
                 {collection?.retentionHours > 0 && <AttrChip k="保留" v={`${collection.retentionHours}h`} />}
                 <span className="obs-panel-note">
                     {(usingApi ? 'Observability Query Service · OTLP histogram' : (collection?.storage || 'Prometheus / Thanos'))
@@ -298,7 +284,7 @@ export function MetricPromTab({ task, dataset, charts = null }) {
                     <DimensionBlock key={key} label={t.label} note={`${DIM_NOTES[key]} · ${metrics.length} 个指标`}>
                         <div className="obs-mcards">
                             {metrics.map((m) => (
-                                <MetricCard key={m.name} metric={m} task={task} charts={charts} usingApi={usingApi} dataset={dataset} nextStartedAt={nextStartedAt} />
+                                <MetricCard key={m.name} metric={m} task={task} charts={charts} usingApi={usingApi} dataset={dataset} />
                             ))}
                         </div>
                     </DimensionBlock>
