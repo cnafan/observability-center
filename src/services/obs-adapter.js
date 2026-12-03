@@ -524,6 +524,7 @@ export function buildListTask(it) {
     return {
         taskId: it.workflowId || it.runId,
         runId: it.runId,
+        workflowId: it.workflowId || '',
         taskType: it.workflowType || '',
         title: humanizeWorkflowType(it.workflowType),
         status: STATUS_MAP[it.status] || it.status || 'ok',

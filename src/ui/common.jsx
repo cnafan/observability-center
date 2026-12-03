@@ -4,6 +4,7 @@ import { SPAN_KIND_LABELS } from '../lib/constants';
 import { fmtMs } from '../lib/format';
 
 export function StatusPill({ status }) {
+    if (status === 'cancelled') return <span className="obs-pill obs-pill-neutral">已取消</span>;
     const ok = status !== 'error' && status !== 'failed';
     return (
         <span className={`obs-pill ${ok ? 'obs-pill-ok' : 'obs-pill-err'}`}>

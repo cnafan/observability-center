@@ -39,14 +39,9 @@
     flex: 0 0 auto;
 }
 
-.obs-status-loading { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.2); animation: obs-pulse 1.2s ease-in-out infinite; }
-.obs-status-ready   { background: #22c55e; box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.18); }
-.obs-status-error   { background: #ef4444; box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2); }
-
-@keyframes obs-pulse {
-    0%, 100% { opacity: 1; }
-    50% { opacity: 0.45; }
-}
+.obs-status-loading { background: transparent; box-shadow: none; }
+.obs-status-ready   { background: transparent; box-shadow: none; }
+.obs-status-error   { background: transparent; box-shadow: none; }
 
 .obs-heading {
     display: flex;
@@ -78,9 +73,9 @@
     white-space: nowrap;
 }
 
-.obs-status-text-ready { color: #16a34a; border-color: rgba(34, 197, 94, 0.45); }
-.obs-status-text-error { color: #dc2626; border-color: rgba(239, 68, 68, 0.45); }
-.obs-status-text-loading { color: #d97706; border-color: rgba(245, 158, 11, 0.45); }
+.obs-status-text.obs-status-ready { color: #16a34a; border-color: rgba(34, 197, 94, 0.45); }
+.obs-status-text.obs-status-error { color: #dc2626; border-color: rgba(239, 68, 68, 0.45); }
+.obs-status-text.obs-status-loading { color: #d97706; border-color: rgba(245, 158, 11, 0.45); }
 
 .obs-toolbar-actions {
     display: flex;
@@ -481,6 +476,11 @@
 }
 
 .obs-filter { display: flex; gap: 6px; }
+.obs-filter-label { font-size: 12px; font-weight: 600; opacity: 0.55; white-space: nowrap; }
+.obs-filter-sep { width: 1px; height: 14px; background: rgba(127, 127, 127, 0.35); margin: 0 4px; }
+
+.obs-select { padding: 5px 10px; border-radius: 8px; border: 1px solid rgba(127, 127, 127, 0.3); background: rgba(127, 127, 127, 0.06); color: inherit; font-size: 12px; font-weight: 600; outline: none; cursor: pointer; }
+html.dark .obs-select, html.dark .obs-select option { background: #18181b; color: #e5e7eb; }
 
 .obs-filter-btn {
     padding: 5px 11px;
@@ -699,6 +699,7 @@ html.dark .obs-biz-table tbody tr.selected td { background: rgba(59, 130, 246, 0
 .obs-task-go { opacity: 0.45; display: flex; justify-content: center; }
 
 /* ── 任务列表「操作」列：原始信号 / 业务观测 ───────────────────── */
+.obs-task-auto { display: inline-flex; align-items: center; justify-self: start; }
 .obs-task-actions { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 
 .obs-task-action {
@@ -858,6 +859,36 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 
 .obs-biz-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
 .obs-biz-grid .obs-panel { margin-top: 0; }
+
+/* ── 总览：按工作流类型（左）与期内趋势（右） ──
+   左卡片高度随表格数据自适应，只有超过右卡片高度时才在表格区域滚动。
+   实现要点：双列时左列高度记为 0，行高只由右卡片决定，左列再以 min-height 跟齐该行高。
+   双列的最小宽度取 520px：再窄时涨跌标签会折行、行高变大，少量数据也会超出右卡片高度而出现滚动条，
+   因此宽度不足时改为上下堆叠（此时左卡片不限高）。 */
+.obs-type-trend { container-type: inline-size; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); }
+
+.obs-type-panel { display: flex; flex-direction: column; }
+.obs-type-panel > .obs-panel-title,
+.obs-type-panel > .obs-panel-note { flex: 0 0 auto; }
+.obs-type-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+
+/* 类型表：固定列宽（工作流类型 16%，其余均分），内容随列宽换行，任何宽度下都不出现横向滚动条 */
+.obs-biz-table.obs-type-table { table-layout: fixed; }
+.obs-biz-table.obs-type-table th,
+.obs-biz-table.obs-type-table td { padding: 6px 4px; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
+.obs-biz-table.obs-type-table th:first-child { width: 16%; }
+.obs-biz-table.obs-type-table th:first-child,
+.obs-biz-table.obs-type-table td:first-child { padding-left: 0; }
+.obs-biz-table.obs-type-table th:last-child,
+.obs-biz-table.obs-type-table td:last-child { padding-right: 0; }
+.obs-type-table td:not(:first-child) .obs-cell-main { white-space: nowrap; }
+.obs-biz-table.obs-type-table .obs-pill { padding: 2px 5px; font-size: 11px; white-space: normal; text-align: center; max-width: 100%; }
+
+/* 与上面 minmax(min(520px, 100%), 1fr) 对应：容器宽度 ≥ 520px × 2 + 12px 间距时才是双列 */
+@container (min-width: 1052px) {
+    .obs-type-col { height: 0; min-height: 100%; display: flex; flex-direction: column; }
+    .obs-type-col > .obs-type-panel { flex: 0 1 auto; min-height: 0; }
+}
 
 /* ── Agent 执行指标：各 Agent 明细 ─── */
 
@@ -1440,11 +1471,37 @@ html.dark .obs-prom-input optgroup {
     min-width: 0;
 }
 
+.obs-chart-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 10px;
+}
+
+.obs-chart-grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+.obs-xaxis {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    opacity: 0.5;
+    padding: 0 8px;
+    font-variant-numeric: tabular-nums;
+}
+
+.obs-chart-svg { width: 100%; height: auto; display: block; }
+.obs-chart-svg text { fill: currentColor; }
+
 .obs-chart-cell-title {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
     font-size: 12px;
     font-weight: 800;
     margin-bottom: 5px;
 }
+
+.obs-chart-cell-title > b { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 .obs-prom-chartsvg { max-width: 100%; }
 
