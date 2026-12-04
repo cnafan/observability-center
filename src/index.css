@@ -1341,14 +1341,6 @@ html.dark .obs-sig-val { color: #93c5fd; }
 }
 
 /* ---------- Metric 页签（Prometheus 式信息架构，系统现有样式） ---------- */
-.obs-prom-toolbar { margin-top: 0; }
-
-.obs-prom-toolbar-row {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    flex-wrap: wrap;
-}
 
 .obs-prom-input {
     flex: 1 1 300px;
@@ -1600,8 +1592,6 @@ html.dark .obs-prom-row-sel { background: rgba(59, 130, 246, 0.14); }
     height: 3px;
     border-radius: 2px;
 }
-
-.obs-collection-row { margin: 10px 0 14px; }
 
 html.dark .obs-chart { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
 
@@ -2393,6 +2383,41 @@ html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba
 }
 .obs-spanlogs { margin-top: 10px; }
 .obs-spanlogs-body { font-size: 12px; overflow-wrap: anywhere; }
+
+/* ---- 已定稿指标卡片（finalized-metric-cards.jsx）：run 时间窗柱状图（零基线 + 悬浮 tooltip + service legend） ---- */
+.obs-wfd-wrap { position: relative; display: flex; flex-direction: column; gap: 2px; }
+.obs-wfd-caption { font-size: 11px; opacity: 0.6; display: flex; align-items: center; gap: 10px; min-height: 14px; }
+.obs-wfd-legend { margin-left: auto; display: flex; gap: 8px; opacity: 0.85; }
+.obs-wfd-legend span { display: inline-flex; align-items: center; gap: 4px; }
+.obs-wfd-legend i { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.obs-chart-xlabel-svc { opacity: 0.4; }
+.obs-wfd-error { color: #dc2626; opacity: 0.9; }
+.obs-wfd-tip {
+    position: absolute;
+    top: 16px;
+    transform: translateX(-50%);
+    z-index: 6;
+    pointer-events: none;
+    white-space: nowrap;
+    font-size: 11px;
+    line-height: 1.6;
+    padding: 6px 9px;
+    border-radius: 8px;
+    border: 1px solid rgba(127, 127, 127, 0.35);
+    background: rgba(38, 42, 51, 0.94);
+    color: #f5f7fa;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25);
+}
+html.dark .obs-wfd-tip { background: rgba(17, 20, 26, 0.96); }
+.obs-wfd-tip b { font-variant-numeric: tabular-nums; }
+.obs-wfd-tip-title { font-weight: 700; margin-bottom: 2px; }
+.obs-wfd-tip-type {
+    opacity: 0.75;
+    max-width: 300px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
 
 /* ========== Token Usage Card (Trace → Span 属性查看器) ========== */
 

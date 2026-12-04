@@ -57,6 +57,20 @@ export function AttrChip({ k, v }) {
     );
 }
 
+/** 维度区块：indigo 标识头（名称 + 说明）+ 内容；Trace / Log / Metric 页共用。 */
+
+export function DimensionBlock({ label, note, children }) {
+    return (
+        <div className="obs-dimblock">
+            <div className="obs-dimblock-head">
+                <span className="obs-dimblock-name">{label}</span>
+                {note && <span className="obs-panel-note">{note}</span>}
+            </div>
+            {children}
+        </div>
+    );
+}
+
 /** 信号卡片：一个观测信号的当前采样值 + 专属折线图/直方图（定义见「数据信号字典」页签）。 */
 
 export function IdChip({ id, prefix, tone = 'blue' }) {

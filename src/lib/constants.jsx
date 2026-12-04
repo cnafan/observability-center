@@ -48,15 +48,14 @@ export const SIGNAL_TABS = [
     { key: 'dict', label: '数据信号字典' },
 ];
 
-/** 维度子页签：A2A-T 消息 / 协作工作流 / Agent。 */
+/** 维度区块顺序：协作工作流 → A2A-T 消息 → Agent（Metric 页分组区块与 Log 页页签共用）。 */
+export const DIM_TAB_ORDER = ['workflow', 'message', 'agent'];
 
 export const DIM_TABS = [
     { key: 'message', label: 'A2A-T 消息' },
     { key: 'workflow', label: '协作工作流' },
     { key: 'agent', label: 'Agent' },
 ];
-
-/** 按 parentSpanID 构建 Span 挂接树（父 → 子，同级按开始时间排序）。 */
 
 export const DIM_NOTES = {
     message: '消息收发与协议操作（SendMessage / GetTask / 流式事件）',

@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
-import { DIM_NOTES, DIM_TABS, LOG_TITLES } from '../lib/constants';
-import { AttrChip } from '../ui/common';
+import React from 'react';
+import { useState } from 'react';
+import { DIM_NOTES, DIM_TAB_ORDER, DIM_TABS, LOG_TITLES } from '../lib/constants';
+import { AttrChip, DimensionBlock } from './common';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
-import { DimensionBlock } from '../views/task-detail';
 
-// log 页页签顺序：协作工作流第一、A2A-T 消息第二（仅本页生效，不影响指标页的筛选顺序）
-const LOG_TAB_ORDER = ['workflow', 'message', 'agent'];
-const ORDERED_TABS = LOG_TAB_ORDER
+// log 页页签顺序：协作工作流第一、A2A-T 消息第二、Agent 第三（DIM_TAB_ORDER 与 Metric 页分组区块共用）
+const ORDERED_TABS = DIM_TAB_ORDER
     .map((key) => DIM_TABS.find((t) => t.key === key))
     .filter(Boolean);
 

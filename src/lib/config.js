@@ -121,7 +121,7 @@ async function fetchRuntimeConfig(fetchImpl) {
     const res = await doFetch(url, { cache: 'no-store' });
     if (!res.ok) return {};                       // 404 = 未接入，静默回退
     const data = await res.json();
-    return data && typeof data.obsApi === 'object' && data.obsApi ? data.obsApi : {};
+    return data && typeof data === 'object' ? data : {};
 }
 
 /** 加载一次部署期配置；结果缓存在模块级。 */
@@ -129,7 +129,10 @@ export function loadRuntimeConfig(fetchImpl) {
     if (!runtimeConfigPromise) {
         runtimeConfigPromise = fetchRuntimeConfig(fetchImpl)
             .catch(() => ({}))
-            .then((cfg) => { globalThis.__OPENAN_OBS_RUNTIME__ = cfg; return cfg; });
+            .then((data) => {
+                globalThis.__OPENAN_OBS_RUNTIME__ = data.obsApi && typeof data.obsApi === 'object' ? data.obsApi : {};
+                return globalThis.__OPENAN_OBS_RUNTIME__;
+            });
     }
     return runtimeConfigPromise;
 }
