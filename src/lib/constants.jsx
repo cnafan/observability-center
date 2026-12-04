@@ -1,8 +1,10 @@
 import React from 'react';
-import { LangfuseMark } from '../ui/icons';
+import {BrandMark, LangfuseMark} from '../ui/icons';
+import {GRAFANA_ICON_PATH, PROMETHEUS_ICON_PATH} from '../brand-icons';
 
-export const DEFAULT_LANGFUSE_URL = 'http://47.236.98.226:9012';
-
+export const DEFAULT_LANGFUSE_URL = 'http://1.92.124.203/langfuse/';
+export const DEFAULT_GRAFANA_URL = 'http://1.92.124.203/grafana/';
+export const DEFAULT_PROMETHEUS_URL = 'http://1.92.124.203/prometheus/';
 /* --------------------------------------------------------------------------
  * i18n — register this plugin's menu labels into the Portal i18n instance at
  * bundle-load time. The Portal's bundle-loader registers manifest labelKeys
@@ -81,7 +83,7 @@ export const THIRD_PARTY_CARDS = [
         statusLabel: '已接入',
         accent: '#6366f1',
         icon: <LangfuseMark />,
-        desc: '开源 LLM 应用可观测平台：Trace 追踪、评测、指标观测。门户已自部署 Langfuse v2。',
+        desc: '开源 LLM 应用可观测平台：Trace 追踪、评测、指标观测。门户已自部署 Langfuse v4。',
         linked: '已接入 · 自部署站点',
         openHint: '在新页面打开自部署 Langfuse',
         site: 'https://langfuse.com',
@@ -91,12 +93,13 @@ export const THIRD_PARTY_CARDS = [
         name: 'Grafana',
         component: 'Grafana',
         latin: 'grafana.com · 开源可视化看板',
-        status: 'pending',
-        statusLabel: '待接入',
-        accent: '#f46800',
-        desc: '开源指标可视化与监控看板（Grafana Labs），支持 Prometheus、Loki 等多种数据源。',
-        linked: '开源组件：Grafana',
-        openHint: '在新页面打开 Grafana 官网（组件待接入）',
+        status: 'ready',
+        statusLabel: '已接入',
+        accent: '#6366f1',
+        icon: <BrandMark path={GRAFANA_ICON_PATH} />,
+        desc: '开源指标可视化与监控看板（Grafana Labs），支持 Prometheus、Loki 等多种数据源。门户已自部署 Grafana。',
+        linked: '已接入 · 自部署站点',
+        openHint: '在新页面打开自部署 Grafana',
         site: 'https://grafana.com',
     },
     {
@@ -104,12 +107,13 @@ export const THIRD_PARTY_CARDS = [
         name: 'Prometheus（普罗米修斯）',
         component: 'Prometheus',
         latin: 'prometheus.io · 开源指标与告警',
-        status: 'pending',
-        statusLabel: '待接入',
-        accent: '#e6522c',
-        desc: '开源指标采集、时序数据库与告警引擎（CNCF 毕业项目），通常与 Grafana 配套使用。',
-        linked: '开源组件：Prometheus',
-        openHint: '在新页面打开 Prometheus 官网（组件待接入）',
+        status: 'ready',
+        statusLabel: '已接入',
+        accent: '#6366f1',
+        icon: <BrandMark path={PROMETHEUS_ICON_PATH} />,
+        desc: '开源指标采集、时序数据库与告警引擎（CNCF 毕业项目），通常与 Grafana 配套使用。门户已自部署 Prometheus。',
+        linked: '已接入 · 自部署站点',
+        openHint: '在新页面打开自部署 Prometheus',
         site: 'https://prometheus.io',
     },
 ];
