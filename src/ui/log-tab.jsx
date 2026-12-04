@@ -14,7 +14,7 @@ export function LogTab({ task, focus = null, onClearFocus = null }) {
     const [sel, setSel] = useState(null);
     const selLog = (l) => setSel({
         kind: 'log',
-        title: `日志属性 · ${l.name}`,
+        title: '日志属性',
         id: l.spanID || l.name,
         attrs: l.attributes || {},
         logRef: l,
