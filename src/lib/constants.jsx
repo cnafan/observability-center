@@ -60,9 +60,9 @@ export const DIM_TABS = [
 ];
 
 export const DIM_NOTES = {
-    message: '消息收发与协议操作（SendMessage / GetTask / 流式事件）',
-    workflow: '协作任务与工作流步骤（task / workflow / negotiation）',
-    agent: '智能体子步骤、Token 用量与授权',
+    message: 'A2A 协议操作与 Task / Negotiation / Notification / Authorization 扩展',
+    workflow: '工作流与步骤执行（workflow / step）',
+    agent: '智能体子步骤与模型 Token 用量',
 };
 
 export const LOG_TITLES = {
