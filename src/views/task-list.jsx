@@ -34,6 +34,8 @@ const PERIOD_TYPES = [
     { key: 'quarter', label: '季' },
     { key: 'year', label: '年' },
 ];
+/** 周期下拉框至少展示的周期数（含当前周期）。 */
+const MIN_PERIODS = 4;
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -117,8 +119,17 @@ function buildPeriods(allTasks, type) {
         if (!t.startedAt) continue;
         set.add(periodKeyOf(type, t.startedAt));
     }
+    // 下拉框至少保留 MIN_PERIODS 个周期：当前周期和从它往前连续推的 3 个周期始终在列，即使这些周期没有数据
+    let cursor = nowKey;
+    for (let i = 1; i < MIN_PERIODS; i++) {
+        const prevKey = prevPeriodKey(type, keyToDate(cursor, type));
+        if (!prevKey || prevKey === cursor) break;
+        set.add(prevKey);
+        cursor = prevKey;
+    }
+    const keys = [...set].sort().reverse();
     const nowMeta = periodMeta(type, new Date());
-    return [...set].sort().reverse().map((key) => {
+    return keys.map((key) => {
         const isCurrent = key === nowKey;
         const s = isCurrent ? nowMeta.start : periodStart(type, keyToDate(key, type));
         const e = isCurrent ? nowMeta.end : periodEnd(type, keyToDate(key, type));

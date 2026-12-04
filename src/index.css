@@ -1174,6 +1174,14 @@ html.dark .obs-rank-no { background: rgba(127, 127, 127, 0.18); }
 
 .obs-task-meta { font-size: 12px; opacity: 0.6; }
 
+/* 业务观测页头：第一行「返回列表」+ 工作流 ID / 开始时间；第二行另起一行放工作流名称和类型 / 状态 / 自动化 */
+.obs-biz-head-tags { flex-basis: 100%; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+/* 工作流名称只是标签，借用列表里「业务观测」按钮的外观，但不可点击 */
+.obs-biz-head-name { cursor: default; }
+.obs-biz-head-name:hover { background: rgba(127, 127, 127, 0.08); border-color: #2563eb; color: #2563eb; }
+html.dark .obs-biz-head-name:hover { border-color: #3b82f6; color: #93c5fd; background: rgba(127, 127, 127, 0.08); }
+
 .obs-metric-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
