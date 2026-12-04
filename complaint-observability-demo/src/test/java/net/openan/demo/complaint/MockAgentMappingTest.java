@@ -38,6 +38,19 @@ import org.a2aproject.sdk.transport.rest.handler.RestHandler;
 
 class MockAgentMappingTest {
     @Test
+    void unknownTaskNeverFallsBackToAnotherTasksTrace() {
+        var config = net.openan.observability.SdkConfig.builder().serviceName("task-isolation-test").enabled(false).build();
+        try (var sdk = net.openan.observability.ObservabilitySdk.start(config);
+             var fallback = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of());
+             var parent = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of())) {
+            var parents = new TraceParentRegistry(fallback);
+            parents.register("task-a", parent);
+            org.junit.jupiter.api.Assertions.assertSame(parent, parents.find("task-a"));
+            org.junit.jupiter.api.Assertions.assertNull(parents.find("task-b"));
+            org.junit.jupiter.api.Assertions.assertSame(fallback, parents.find(null));
+        }
+    }
+    @Test
     void interruptedStreamDoesNotReportSuccess() throws Exception {
         var config = net.openan.observability.SdkConfig.builder().serviceName("broken-stream-test").enabled(false).build();
         try (var sdk = net.openan.observability.ObservabilitySdk.start(config);
