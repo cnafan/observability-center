@@ -541,7 +541,6 @@ function AgentDetail({ agent, spans }) {
 
 export function BusinessObservationView({ task, onBack, loading = false, error = null }) {
     const [tab, setTab] = useState('workflow');
-    const wf = task.workflow || {};
     const steps = task.steps || [];
     const failedSteps = steps.filter((s) => s.status === 'error').length;
     const tokens = task.tokens || [];
@@ -573,15 +572,20 @@ export function BusinessObservationView({ task, onBack, loading = false, error =
 
     return (
         <div className="obs-body">
-            <div className="obs-detail-head">
+            <div className="obs-detail-head obs-biz-head">
                 <button type="button" className="obs-btn" onClick={onBack}><span>‹ 返回列表</span></button>
-                <div className="obs-detail-title">
-                    <span className="obs-task-name">{task.title}</span>
-                    <span className="obs-task-meta">
-                        {TASK_TYPE_LABELS[task.taskType] || task.taskType} · {task.runId} · {task.taskId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
+                <span className="obs-task-meta">
+                    {TASK_TYPE_LABELS[task.taskType] || task.taskType} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）
+                </span>
+                <div className="obs-biz-head-tags">
+                    <span className="obs-btn obs-task-action obs-task-action-biz obs-biz-head-name">{task.title}</span>
+                    <StatusPill status={task.status} />
+                    <span className={`obs-pill ${task.automated === true ? 'obs-pill-ok' : task.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral'}`}>
+                        {task.automated === true ? '全自动' : task.automated === false ? '含人工' : '未上报'}
                     </span>
+                    <span className="obs-type-tag" title={task.taskType}>{TASK_TYPE_LABELS[task.taskType] || task.taskType}</span>
+                    <span className="obs-task-meta">{task.workflowId || task.workflow?.id || '—'}</span>
                 </div>
-                <StatusPill status={wf.status || task.status} />
             </div>
 
             {loading && (
