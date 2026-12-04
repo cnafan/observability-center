@@ -66,9 +66,9 @@ export const DIM_NOTES = {
 };
 
 export const LOG_TITLES = {
-    message: '消息日志 · gen_ai.agent.a2at.message',
-    workflow: '工作流日志 · gen_ai.agent.a2at.workflow / gen_ai.agent.a2at.step',
-    agent: '智能体日志 · gen_ai.agent.a2at.agent / gen_ai.agent.a2at.substep',
+    message: '消息日志 · message）',
+    workflow: '工作流日志 · workflow / step',
+    agent: '智能体日志 · agent.lcm / substep',
 };
 
 /** 右侧属性查看器：统一显示 Span / 日志的属性（属性名 + 值 表格）。 */
