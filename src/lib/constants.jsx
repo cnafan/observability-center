@@ -65,10 +65,11 @@ export const DIM_NOTES = {
     agent: '智能体子步骤与模型 Token 用量',
 };
 
-export const LOG_TITLES = {
-    message: '消息日志 · message）',
-    workflow: '工作流日志 · workflow / step',
-    agent: '智能体日志 · agent.lcm / substep',
+/** Log 页维度区块说明（对齐信号目录 Log 章；Metric / 字典页用 DIM_NOTES，勿混用）。 */
+export const LOG_DIM_NOTES = {
+    message: 'message 事件',
+    workflow: 'workflow / step 事件',
+    agent: 'agent.lcm（生命周期）/ substep 事件）',
 };
 
 /** 右侧属性查看器：统一显示 Span / 日志的属性（属性名 + 值 表格）。 */
