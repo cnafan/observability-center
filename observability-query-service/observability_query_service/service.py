@@ -110,7 +110,11 @@ class WorkflowQueryService:
 
     @staticmethod
     def summary(task):
-        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")}
+        # 步骤数据来自运行报告的 history（本次执行实际执行的步骤），不需要额外查询存储
+        steps = [{"name": step.get("name", ""), "owner": step.get("owner", ""), "status": step.get("status", "")}
+                 for step in task.get("steps") or []]
+        return {**{key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")},
+                "stepCount": len(steps), "steps": steps}
 
     @staticmethod
     def psop(task):

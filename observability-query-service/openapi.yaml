@@ -150,6 +150,18 @@ components:
           type: array
           description: Participating agent names, de-duplicated in execution order (empty if unknown).
           items: { type: string }
+        stepCount:
+          type: integer
+          description: Number of steps recorded for this run in the run report (steps actually executed).
+        steps:
+          type: array
+          description: Steps recorded for this run in the run report, in execution order.
+          items:
+            type: object
+            properties:
+              name: { type: string }
+              owner: { type: string }
+              status: { type: string }
     WorkflowPage:
       type: object
       required: [items, nextCursor, aggregates, facets, meta, partial, sourceStatus]
