@@ -39,6 +39,7 @@ PowerShell 可使用独立 Maven 版本安装依赖，避免覆盖已有的 snap
 .\scripts\bootstrap.ps1 -ObservabilitySource '<observability-sdk-java checkout>' `
   -WorkflowSource '<workflow-engine-sdk-java checkout with PR 114>' `
   -ObservabilityVersion '0.1.0-collection-SNAPSHOT' `
+  -ObservabilityIntegrationVersion '0.1.0-collection-SNAPSHOT' `
   -WorkflowEngineVersion '0.1.0-collection-SNAPSHOT' -SkipAuxiliarySources
 ```
 
@@ -47,10 +48,11 @@ PowerShell 可使用独立 Maven 版本安装依赖，避免覆盖已有的 snap
 ```powershell
 .\scripts\run-four-jvm.ps1 -Case success -RunId collection-success `
   -WorkflowEngineVersion '0.1.0-collection-SNAPSHOT' `
-  -ObservabilityVersion '0.1.0-collection-SNAPSHOT'
+  -ObservabilityVersion '0.1.0-collection-SNAPSHOT' `
+  -ObservabilityIntegrationVersion '0.1.0-collection-SNAPSHOT'
 ```
 
-Linux 的 `scripts/linux/run-four-jvm.sh` 使用 `WORKFLOW_ENGINE_VERSION` 和 `OBSERVABILITY_VERSION` 环境变量传递同样的 Maven 版本。启动脚本每次重新生成运行 classpath，避免沿用上一次构建的依赖。
+Linux 的 `scripts/linux/run-four-jvm.sh` 使用 `WORKFLOW_ENGINE_VERSION`、`OBSERVABILITY_VERSION` 和 `OBSERVABILITY_INTEGRATION_VERSION` 环境变量传递同样的 Maven 版本。启动脚本每次重新生成运行 classpath，避免沿用上一次构建的依赖。
 
 以下历史 `bootstrap.ps1` 默认锁定方式需要等待 SDK 采集模块和引擎回调合入、更新 `sdk-lock.json` 后才能使用：
 
@@ -94,7 +96,20 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 
 四进程模式中，WAIMO 通过 `SendMessage` 下发诊断任务并接收任务已受理的响应；Transport 运行诊断阶段，使用预配置的 WAIMO webhook 推送模拟诊断结果。WAIMO 收到成功回调后使用 `SendStreamingMessage` 下发抢通任务，Transport 在实际 SSE 流中依次返回抢通方案和抢通结果。回调地址默认是 WAIMO 的 `demo.waimo.url` 加 `/callbacks/diagnosis`，可通过 Transport 进程的 `demo.diagnosis.webhook` 属性预配置；订阅过程不属于此 Demo 工作流。West 在诊断期间仍通过 `SendMessage` 与 Transport 协商缺失信息，授权请求通过 `SendMessage` 发往选定的 OMC。模拟 SLA 验证结果仍通过 Notification-T 消息上报。
 
-A2A 客户端的 Span、调用耗时、流式事件和上下文传播由 Observability SDK 的 `ObservedClientTransport` 采集；Demo 只提供已知的 A2A-T 业务属性和真实 SSE 连接结束通知。服务端和业务生命周期信号仍由当前 Router / Workflow Engine 埋点。`ObservedLlmClient` 从模型响应读取 Token 用量；Demo 的 `StaticLlmClient` 返回的是明确标记为模拟的估算值，不是实际计费用量。
+A2A 客户端由 `ObservedClientTransport` 采集；HTTP 服务端使用 `ObservedRequestHandler`，Router 复用适配器创建的 SERVER Span，避免重复创建。线程池传播当前上下文；流式事件和结束由服务端适配器在 SSE 响应中采集。Demo 仍提供实际已知的 A2A-T 业务属性和 SSE 客户端结束通知。`ObservedLlmClient` 从模型响应读取 Token 用量；Demo 的 `StaticLlmClient` 返回的是明确标记为模拟的估算值，不是实际计费用量。
+
+诊断 Webhook 按 run ID、流程任务 ID 关联等待任务，并核对已受理的 A2A 任务 ID 和上下文 ID；如果回调先到，先暂存到受理响应确认。正常情况下，接收日志 `demo.webhook.received` 使用发送方 `SendPushNotification` 的 Trace 上下文。Trace 头缺失或不匹配不会阻止已匹配任务的业务回调，日志回到已登记的任务上下文并标记原因，不使用不匹配的 Trace。Trace ID 和任务 ID 仅用于关联，不代替身份认证；该 Demo 的回调和任务等待仍保存在进程内。
+
+验证指定成功运行的 Collector detailed debug 输出（日志可能包含模拟请求/响应，请按环境要求管理）：
+
+```powershell
+$CollectorContainer = 'your-debug-collector'
+$RunId = 'your-run-id'
+wsl --exec docker logs $CollectorContainer 2>&1 | Set-Content -Encoding utf8 collector-debug.log
+python .\scripts\verify_collector_a2a_trace.py collector-debug.log $RunId
+```
+
+授权拒绝或诊断失败场景分别增加 `--case authorization-denied` 或 `--case diagnosis-failed`。脚本核验四个服务、CLIENT/SERVER 一对一、流式事件父子关系与两端任务/状态一致性，以及 Webhook 接收日志与发送 Span 的关联。该脚本验证 Collector 收到的信号，不验证后端存储。
 
 流式 `-event`、`-end` 信号作为对应客户端或服务端流调用 Span 的子节点。诊断和抢通的业务内容为模拟数据。接收 webhook 的地址只用于本地演示，跨环境使用需要配置实际可达的地址和认证。业务字段保留在普通业务日志，结构化 Span 和信号日志使用 SDK 支持的属性。
 
