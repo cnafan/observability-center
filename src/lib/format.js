@@ -42,12 +42,14 @@ export function fmtMs(ms) {
     return `${Math.round(ms)} ms`;
 }
 
-export function fmtValue(unit, value) {
+export function fmtValue(unit, value, tFn = null) {
     if (value == null) return '—';
     if (unit === 'ms') return fmtMs(value);
     if (unit === 's') return `${Number(value).toFixed(3)} s`;
     if (unit === 'token') return `${value} token`;
-    if (unit === '{round}') return `${value} 轮`;
+    if (unit === '{round}') {
+        return tFn ? tFn(Number(value) === 1 ? 'common.unit.round' : 'common.unit.rounds', { n: value }) : `${value} 轮`;
+    }
     return String(value);
 }
 

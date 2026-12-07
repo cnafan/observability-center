@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { AGENT_LABELS } from '../lib/constants';
+import { agentLabel, listSeparator, t } from '../i18n';
 import { fmtMs } from '../lib/format';
 
 /**
@@ -14,7 +14,8 @@ const PREFIX = 'complaint-';
 
 function shortNameOf(svc) {
     if (svc.startsWith(PREFIX)) return svc.slice(PREFIX.length);
-    if (AGENT_LABELS[svc]) return AGENT_LABELS[svc];
+    const label = agentLabel(svc);
+    if (label !== svc) return label;
     const first = String(svc).split(/[\s-]/)[0];
     return first || svc;
 }
@@ -172,7 +173,7 @@ export function TopologyGraph({ task }) {
                 viewBox={`0 0 ${W} ${H}`}
                 className="obs-topo-svg"
                 role="img"
-                aria-label="协作拓扑图"
+                aria-label={t('rs.topo.aria')}
                 onPointerMove={onNodePointerMove}
                 onPointerUp={endDrag}
                 onPointerLeave={endDrag}
@@ -196,8 +197,16 @@ export function TopologyGraph({ task }) {
                     const x2 = to.cx + stagger * 0.4, y2 = to.top;
                     const lx = x1 + (x2 - x1) * 0.72 + stagger;
                     const ly = y1 + (y2 - y1) * 0.72;
-                    const err = e.errors > 0;                    const exts = e.exts.size ? [...e.exts].join('、') : '';
-                    const title = `${e.from} → ${e.to}\n远端调用 ×${e.count}（错误 ${e.errors}）· 平均 ${fmtMs(e.count ? e.totalMs / e.count : 0)}\n参与 span ${e.spans}${exts ? `\n协议扩展: ${exts}` : ''}`;
+                    const err = e.errors > 0;
+                    const exts = e.exts.size ? [...e.exts].join(listSeparator()) : '';
+                    const title = t('rs.topo.edgeTitle', {
+                        from: e.from,
+                        to: e.to,
+                        count: e.count,
+                        errors: e.errors,
+                        avg: fmtMs(e.count ? e.totalMs / e.count : 0),
+                        spans: e.spans,
+                    }) + (exts ? t('rs.topo.edgeExts', { exts }) : '');
                     return (
                         <g key={`${e.from}->${e.to}`}>
                             <title>{title}</title>
@@ -215,7 +224,7 @@ export function TopologyGraph({ task }) {
 
                 {[...autoPos.keys()].map((svc) => {
                     const pos = dragPos[svc] || autoPos.get(svc);
-                    const full = AGENT_LABELS[svc] || svc;
+                    const full = agentLabel(svc);
                     const short = shortNameOf(svc);
                     const agentNames = [...agentNamesOf(spans, svc)];
                     const tok = agentNames.reduce((acc, n) => {
@@ -226,16 +235,16 @@ export function TopologyGraph({ task }) {
                     const steps = stepsOf(spans, svc);
                     const errCount = spans.filter((s) => s.service === svc && s.status === 'error').length;
                     const spanCount = spans.filter((s) => s.service === svc).length;
-                    const stepText = steps.size ? [...steps].join('、') : '—';
+                    const stepText = steps.size ? [...steps].join(listSeparator()) : '—';
                     const tokText = (tok.input || tok.output)
                         ? `↑${tok.input.toLocaleString()} ↓${tok.output.toLocaleString()} token`
                         : null;
                     const title = [
                         full,
                         `service: ${svc}`,
-                        `Span ${spanCount} · 错误 ${errCount}`,
-                        `承接步骤: ${stepText}`,
-                        tokText ? `Token（按 Agent 汇总）: 输入 ${tok.input.toLocaleString()} / 输出 ${tok.output.toLocaleString()}` : null,
+                        t('rs.topo.nodeSpans', { count: spanCount, errors: errCount }),
+                        t('rs.topo.nodeSteps', { steps: stepText }),
+                        tokText ? t('rs.topo.nodeTokens', { input: tok.input.toLocaleString(), output: tok.output.toLocaleString() }) : null,
                     ].filter(Boolean).join('\n');
                     return (
                         <g
@@ -258,14 +267,14 @@ export function TopologyGraph({ task }) {
                                 {tokText || `span ${spanCount}`}
                             </text>
                             <text x={NODE_W / 2} y={50} textAnchor="middle" className="obs-topo-node-sub">
-                                {errCount > 0 ? `✕ 错误 ${errCount}` : `span ${spanCount}`}
+                                {errCount > 0 ? t('rs.topo.nodeErrors', { count: errCount }) : `span ${spanCount}`}
                             </text>
                         </g>
                     );
                 })}
             </svg>
             <div className="obs-panel-note" style={{ marginTop: 4 }}>
-                拖动节点可自由调整布局 · 双击复位 · 悬停查看完整名称 / 承接步骤 / Token 汇总 · Token 按智能体汇总统计
+                {t('rs.topo.hint')}
             </div>
         </div>
     );

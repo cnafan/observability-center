@@ -22,6 +22,8 @@ export const zh = {
     'common.total': '合计',
     'common.nFailed': '{n} 失败',
     'common.untitledWorkflow': '未命名工作流',
+    'common.unit.round': '{n} 轮',
+    'common.unit.rounds': '{n} 轮',
 
     'workflowType.Enterprise_Private_Line_Complaint_Handling_Transport_Package': '企业专线投诉处理（传输）',
     'workflowType.Enterprise_Private_Line_Complaint_Handling_WAIMO_Package': '企业专线投诉处理（WAIMO）',
@@ -359,8 +361,10 @@ export const zh = {
     'rs.log.clearFilterTitle': '清除 spanID 筛选，展示该任务的全部日志',
     'rs.log.clearFilter': '清除筛选',
     'rs.log.rowTitle': '点击行查看该日志的属性',
-    'rs.log.attrsTitle': '在右侧查看该日志的属性',
+    'rs.log.attrsButtonTitle': '在右侧查看该日志的属性',
     'rs.log.attrsButton': '属性',
+    'rs.log.indexNote': '索引 a2at-logs-v2 · Data Prepper → OpenSearch',
+    'rs.log.service': '（{agent}）',
 
     'rs.m.typeTitle': 'Metric 指标类型（数据聚合方式），非图表展示形式',
     'rs.m.taskCount': '任务计数 · task.count',
@@ -407,6 +411,7 @@ export const zh = {
     'rs.m.interval': '周期',
     'rs.m.retention': '保留',
     'rs.m.dimNoteCount': '{note} · {count} 个指标',
+    'rs.m.otherLabel': '(其他)',
 
     'rs.d.seeDict': '定义见「数据信号字典」',
     'rs.d.currentValue': '当前值（本任务采样）：',
@@ -432,6 +437,13 @@ export const zh = {
 
     'rs.query.unavailable': '指标数据源不可用',
     'rs.query.missing': '查询服务未返回指标 {name}',
+
+    'rs.api.noBaseUrl': '查询服务地址未配置（baseUrl 不是字符串）',
+    'rs.api.noFetch': '当前环境没有 fetch',
+    'rs.api.badJson': '响应不是合法 JSON（HTTP {status}）',
+    'rs.api.httpDetail': 'HTTP {status}：{detail}',
+    'rs.api.aborted': '请求超时或已取消',
+    'rs.api.connectFailed': '无法连接查询服务：{message}',
 
     'rs.net.summary': '无法连接查询服务（常见原因：服务证书无效或已过期、跨域未放行、地址不可达）',
     'rs.net.intro': '浏览器未能建立连接。按可能性排查：',

@@ -22,6 +22,8 @@ export const en = {
     'common.total': 'Total',
     'common.nFailed': '{n} failed',
     'common.untitledWorkflow': 'Untitled workflow',
+    'common.unit.round': '{n} round',
+    'common.unit.rounds': '{n} rounds',
 
     'workflowType.Enterprise_Private_Line_Complaint_Handling_Transport_Package': 'Enterprise Private Line Complaint Handling (Transport)',
     'workflowType.Enterprise_Private_Line_Complaint_Handling_WAIMO_Package': 'Enterprise Private Line Complaint Handling (WAIMO)',
@@ -359,8 +361,10 @@ export const en = {
     'rs.log.clearFilterTitle': 'Clear the spanID filter and show all logs of this task',
     'rs.log.clearFilter': 'Clear filter',
     'rs.log.rowTitle': 'Click the row to view the attributes of this log',
-    'rs.log.attrsTitle': 'View the attributes of this log on the right',
+    'rs.log.attrsButtonTitle': 'View the attributes of this log on the right',
     'rs.log.attrsButton': 'Attributes',
+    'rs.log.indexNote': 'Index a2at-logs-v2 · Data Prepper → OpenSearch',
+    'rs.log.service': ' ({agent})',
 
     'rs.m.typeTitle': 'Metric type (how the data is aggregated), not the chart form',
     'rs.m.taskCount': 'Task count · task.count',
@@ -407,6 +411,7 @@ export const en = {
     'rs.m.interval': 'Interval',
     'rs.m.retention': 'Retention',
     'rs.m.dimNoteCount': '{note} · {count} metrics',
+    'rs.m.otherLabel': '(other)',
 
     'rs.d.seeDict': 'See the signal dictionary for the definition',
     'rs.d.currentValue': 'Current value (sampled for this task):',
@@ -432,6 +437,13 @@ export const en = {
 
     'rs.query.unavailable': 'The metric data source is unavailable',
     'rs.query.missing': 'The query service did not return the metric {name}',
+
+    'rs.api.noBaseUrl': 'The query service address is not configured (baseUrl is not a string)',
+    'rs.api.noFetch': 'This environment has no fetch',
+    'rs.api.badJson': 'The response is not valid JSON (HTTP {status})',
+    'rs.api.httpDetail': 'HTTP {status}: {detail}',
+    'rs.api.aborted': 'The request timed out or was cancelled',
+    'rs.api.connectFailed': 'Cannot reach the query service: {message}',
 
     'rs.net.summary': 'Cannot connect to the query service (common causes: an invalid or expired service certificate, CORS not allowing this origin, or an unreachable address)',
     'rs.net.intro': 'The browser could not establish a connection. Check the likely causes in this order:',

@@ -23,7 +23,7 @@ export function SignalValueCard({ metric, task, charts, band }) {
                 <span className="obs-attr-row-label">{t('rs.d.currentValue')}</span>
                 {sampled.length ? sampled.map((s, i) => (
                     <span key={i} className="obs-sig">
-                        <span className="obs-sig-val">{fmtValue(metric.unit, s.value)}</span>
+                        <span className="obs-sig-val">{fmtValue(metric.unit, s.value, t)}</span>
                         <span className="obs-sig-attrs">
                             {Object.entries(s.attributes || {}).map(([k, v]) => (
                                 <AttrChip key={k} k={shortAttrKey(k)} v={v} />

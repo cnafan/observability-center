@@ -1,7 +1,7 @@
 import React from 'react';
-import { AGENT_LABELS } from '../lib/constants';
 import { fmtClockMs } from '../lib/format';
 import { EventNameTag, SeverityBadge } from './common';
+import { agentLabel, t } from '../i18n';
 
 export function LogRow({ log, onSelect, selected }) {
     const attrs = log.attributes || {};
@@ -16,20 +16,20 @@ export function LogRow({ log, onSelect, selected }) {
             onClick={rowClick}
             role="button"
             tabIndex={0}
-            title={hasAttrs ? '点击行查看该日志的属性' : undefined}
+            title={hasAttrs ? t('rs.log.rowTitle') : undefined}
             onKeyDown={(e) => { if (e.key === 'Enter' && hasAttrs) { e.stopPropagation(); onSelect?.(log); } }}
         >
             <span className={`obs-logline-text ${log.severity === 'ERROR' ? 'obs-log-err' : ''}`}>
-                <span className="obs-logtime" title={log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs, true) : undefined}>{log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs) : '—'}</span> <SeverityBadge severity={log.severity} /> <EventNameTag name={log.name} /> — {log.body}（{AGENT_LABELS[log.service] || log.service}）
+                <span className="obs-logtime" title={log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs, true) : undefined}>{log.tsMs && log.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(log.tsMs) : '—'}</span> <SeverityBadge severity={log.severity} /> <EventNameTag name={log.name} /> — {log.body}{t('rs.log.service', { agent: agentLabel(log.service) })}
             </span>
             {hasAttrs && onSelect && (
                 <button
                     type="button"
                     className="obs-log-attrbtn"
                     onClick={(e) => { e.stopPropagation(); onSelect(log); }}
-                    title="在右侧查看该日志的属性"
+                    title={t('rs.log.attrsButtonTitle')}
                 >
-                    属性
+                    {t('rs.log.attrsButton')}
                 </button>
             )}
         </div>
@@ -40,7 +40,7 @@ export function LogRow({ log, onSelect, selected }) {
  * 从 Trace 的 span 详情跳转过来时，上游传入按 spanID 过滤后的日志与对应空态文案。
  */
 
-export function LogList({ logs, category, onSelect, sel, emptyText = '本任务无该类日志' }) {
+export function LogList({ logs, category, onSelect, sel, emptyText = t('rs.log.noLogs') }) {
     const rows = (logs || []).filter((l) => (l.category || 'message') === category);
     return (
         <div className="obs-logs">

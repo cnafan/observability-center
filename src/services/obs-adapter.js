@@ -12,6 +12,7 @@
  *   - charts 为 null，图表数据由 series 在前端生成。
  */
 import { attrsToObject } from './obs-api.js';
+import { t } from '../i18n/index.js';
 
 /* ---------------------------------- 基础工具 ---------------------------------- */
 
@@ -661,13 +662,13 @@ export function breakdownFromShards(base, labelKey, signals) {
     if (!base || !labelKey || !signals) return [];
     const groups = new Map();
     for (const s of shardEntries(signals, base, '_sum')) {
-        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? t('rs.m.otherLabel');
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.sum += lastSampleValue(s) || 0;
         groups.set(k, g);
     }
     for (const s of shardEntries(signals, base, '_count')) {
-        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? t('rs.m.otherLabel');
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.count += lastSampleValue(s) || 0;
         groups.set(k, g);

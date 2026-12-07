@@ -98,12 +98,12 @@ export function IdChip({ id, prefix, tone = 'blue' }) {
         <span
             className={`obs-idchip obs-idchip-${tone} ${copied ? 'obs-idchip-copied' : ''}`}
             onClick={copy}
-            title={`点击复制 ${prefix || 'ID'}：${id}`}
+            title={t('rs.idchip.copyTitle', { prefix: prefix || 'ID', id })}
             role="button"
         >
             {prefix ? <span className="obs-idchip-prefix">{prefix}</span> : null}
             <span className="obs-idchip-text">{id}</span>
-            {copied && <span className="obs-idchip-copied">已复制</span>}
+            {copied && <span className="obs-idchip-copied">{t('rs.idchip.copied')}</span>}
         </span>
     );
 }

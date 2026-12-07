@@ -22,6 +22,7 @@ import {
     fetchWorkflowCount,
     fetchWorkflowDuration,
 } from '../services/prom-query';
+import { metricDesc, t } from '../i18n';
 
 /** 服务固定配色（与图表序列配色一致；west/east 是 Agent 角色，不产生 workflow 指标）。 */
 const SERVICE_COLORS = {
@@ -73,14 +74,14 @@ function FinalizedCard({ metric, state, children }) {
         <div className="obs-mcard">
             <div className="obs-mcard-head">
                 <span className="obs-mcard-name" title={metric.name}>{metric.name}</span>
-                <span className="obs-mcard-type" title="Metric 指标类型（数据聚合方式），非图表展示形式">{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
+                <span className="obs-mcard-type" title={t('rs.m.typeTitle')}>{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
             </div>
-            {metric.desc && <div className="obs-mcard-desc" title={metric.desc}>{metric.desc}</div>}
+            {metric.desc && <div className="obs-mcard-desc" title={metricDesc(metric.name) || metric.desc}>{metricDesc(metric.name) || metric.desc}</div>}
             <div className="obs-mcard-body">
-                {state.status === 'loading' && <div className="obs-sig-none">正在按本 run 时间窗查询…</div>}
-                {state.status === 'expired' && <div className="obs-sig-none">指标已过期（Prometheus 保留 48h），Trace / Log 仍可查。</div>}
-                {state.status === 'empty' && <div className="obs-sig-none">本 run 无此指标观测。</div>}
-                {state.status === 'error' && <div className="obs-sig-none obs-wfd-error" role="alert">指标查询失败：{state.message}</div>}
+                {state.status === 'loading' && <div className="obs-sig-none">{t('rs.fmc.loading')}</div>}
+                {state.status === 'expired' && <div className="obs-sig-none">{t('rs.fmc.expired')}</div>}
+                {state.status === 'empty' && <div className="obs-sig-none">{t('rs.fmc.empty')}</div>}
+                {state.status === 'error' && <div className="obs-sig-none obs-wfd-error" role="alert">{t('rs.fmc.error', { message: state.message })}</div>}
                 {state.status === 'ok' && children(state.rows)}
             </div>
         </div>
@@ -97,7 +98,7 @@ export function WorkflowDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="各服务平均耗时 · ms"
+                    caption={t('rs.fmc.caption.workflowDuration')}
                     rows={rows.map((r) => ({
                         key: r.service,
                         service: r.service,
@@ -129,7 +130,7 @@ export function WorkflowCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="各服务执行次数 · 次"
+                    caption={t('rs.fmc.caption.workflowCount')}
                     integerTicks
                     rows={rows.map((r) => {
                         const failed = r.statuses
@@ -148,7 +149,7 @@ export function WorkflowCountCard({ metric, task }) {
                             tip: [
                                 { k: 'workflow.type', v: r.workflowTypes.join(' · '), long: true },
                                 { k: 'workflow.status', v: r.statuses.map((s) => `${s.status} ×${s.count}`).join(' · ') },
-                                { k: '次数', v: String(r.total) },
+                                { k: t('rs.fmc.tipCount'), v: String(r.total) },
                             ],
                         };
                     })}
@@ -182,7 +183,7 @@ export function StepDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="平均步骤耗时 · ms"
+                    caption={t('rs.fmc.caption.stepDuration')}
                     legend
                     rows={rows.map((r) => stepBarsRow(r, r.avg, [
                         { k: 'service', v: r.service },
@@ -208,7 +209,7 @@ export function StepCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="步骤执行次数 · 次"
+                    caption={t('rs.fmc.caption.stepCount')}
                     integerTicks
                     legend
                     rows={rows.map((r) => {
@@ -223,7 +224,7 @@ export function StepCountCard({ metric, task }) {
                             ...stepBarsRow(r, r.count, [
                                 { k: 'service', v: r.service },
                                 { k: 'step.status', v: r.statuses.map((s) => `${s.status} ×${s.count}`).join(' · ') },
-                                { k: '次数', v: String(r.count) },
+                                { k: t('rs.fmc.tipCount'), v: String(r.count) },
                             ]),
                             segments,
                         };
@@ -246,7 +247,7 @@ export function ClientOperationDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="A2A 操作平均耗时 · s"
+                    caption={t('rs.fmc.caption.clientOpDuration')}
                     decimals={2}
                     legend
                     rows={rows.map((r) => ({
@@ -280,7 +281,7 @@ export function TaskDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="任务平均耗时 · ms"
+                    caption={t('rs.fmc.caption.taskDuration')}
                     legend
                     rows={rows.map((r) => taskBarsRow(r, r.avg, [
                         { k: 'service', v: r.service },
@@ -321,7 +322,7 @@ export function TaskCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="任务执行次数 · 次"
+                    caption={t('rs.fmc.caption.taskCount')}
                     integerTicks
                     legend
                     rows={rows.map((r) => ({
@@ -330,7 +331,7 @@ export function TaskCountCard({ metric, task }) {
                             { k: 'task.type', v: r.type, long: true },
                             { k: 'task.object', v: r.object, long: true },
                             { k: 'task.status', v: r.status },
-                            { k: '次数', v: String(r.count) },
+                            { k: t('rs.fmc.tipCount'), v: String(r.count) },
                         ]),
                         segments: [{
                             value: r.count,
@@ -357,7 +358,7 @@ export function StreamingDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="流式调用耗时 · s"
+                    caption={t('rs.fmc.caption.streamingDuration')}
                     decimals={2}
                     rows={rows.map((r) => ({
                         key: `${r.operation}|${r.service}`,
@@ -392,7 +393,7 @@ export function NegotiationRoundsCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="协商轮次 · 轮"
+                    caption={t('rs.fmc.caption.negotiationRounds')}
                     integerTicks
                     rows={rows.map((r) => ({
                         key: `${r.negotiationId}|${r.service}`,
@@ -403,7 +404,7 @@ export function NegotiationRoundsCard({ metric, task }) {
                         tip: [
                             { k: 'service', v: r.service },
                             { k: 'result', v: r.result },
-                            { k: '轮次', v: String(r.rounds) },
+                            { k: t('rs.fmc.tipRounds'), v: String(r.rounds) },
                         ],
                     }))}
                 />
@@ -428,7 +429,7 @@ export function NegotiationCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="协商次数 · 次"
+                    caption={t('rs.fmc.caption.negotiationCount')}
                     integerTicks
                     rows={rows.map((r) => {
                         const rejected = r.results
@@ -446,7 +447,7 @@ export function NegotiationCountCard({ metric, task }) {
                             segments,
                             tip: [
                                 { k: 'result', v: r.results.map((s) => `${s.result} ×${s.count}`).join(' · ') },
-                                { k: '次数', v: String(r.total) },
+                                { k: t('rs.fmc.tipCount'), v: String(r.total) },
                             ],
                         };
                     })}
@@ -471,7 +472,7 @@ export function NotificationCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="通知发送次数 · 次"
+                    caption={t('rs.fmc.caption.notificationCount')}
                     integerTicks
                     rows={rows.map((r) => {
                         const segments = [];
@@ -505,14 +506,14 @@ export function NotificationCountCard({ metric, task }) {
  * 授权指标由 complaint-west 记录（OMC Agent）；denied run = §13 整柱红，§14 无序列；
  * diagnosis-failed run 两卡均无序列，走"本 run 无此指标观测"降级。
  */
-function makeAuthorizationCountCard(fetch, caption) {
+function makeAuthorizationCountCard(fetch, captionKey) {
     return function AuthorizationCountCard({ metric, task }) {
         const state = useRunMetric(task, fetch);
         return (
             <FinalizedCard metric={metric} state={state}>
                 {(rows) => (
                     <ServiceBars
-                        caption={caption}
+                        caption={t(captionKey)}
                         integerTicks
                         rows={rows.map((r) => {
                             const failed = r.results
@@ -532,7 +533,7 @@ function makeAuthorizationCountCard(fetch, caption) {
                                 tip: [
                                     { k: 'service', v: r.service },
                                     { k: 'result', v: r.results.map((s) => `${s.result} ×${s.count}`).join(' · ') },
-                                    { k: '次数', v: String(r.total) },
+                                    { k: t('rs.fmc.tipCount'), v: String(r.total) },
                                 ],
                             };
                         })}
@@ -543,8 +544,8 @@ function makeAuthorizationCountCard(fetch, caption) {
     };
 }
 
-export const AuthorizationPreauthorizeCountCard = makeAuthorizationCountCard(fetchAuthorizationPreauthorizeCount, '预授权次数 · 次');
-export const AuthorizationExecuteCountCard = makeAuthorizationCountCard(fetchAuthorizationExecuteCount, '授权执行次数 · 次');
+export const AuthorizationPreauthorizeCountCard = makeAuthorizationCountCard(fetchAuthorizationPreauthorizeCount, 'rs.fmc.caption.authPreCount');
+export const AuthorizationExecuteCountCard = makeAuthorizationCountCard(fetchAuthorizationExecuteCount, 'rs.fmc.caption.authExecCount');
 
 /**
  * 定稿卡片 · gen_ai.agent.a2at.authorization.preauthorize.duration（定稿 §15）。
@@ -560,7 +561,7 @@ export function AuthorizationPreauthorizeDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="预授权耗时 · ms"
+                    caption={t('rs.fmc.caption.authPreDuration')}
                     rows={rows.map((r) => ({
                         key: `${r.operationType}|${r.service}|${r.result}`,
                         title: r.operationType,
@@ -594,7 +595,7 @@ export function SubstepDurationCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="子步骤平均耗时 · ms"
+                    caption={t('rs.fmc.caption.substepDuration')}
                     rows={rows.map((r) => stepBarsRow(r, r.avg, [
                         { k: 'service', v: r.service },
                         { k: 'count', v: String(r.count) },
@@ -620,7 +621,7 @@ export function SubstepCountCard({ metric, task }) {
         <FinalizedCard metric={metric} state={state}>
             {(rows) => (
                 <ServiceBars
-                    caption="子步骤执行次数 · 次"
+                    caption={t('rs.fmc.caption.substepCount')}
                     integerTicks
                     rows={rows.map((r) => {
                         const failed = r.statuses
@@ -634,7 +635,7 @@ export function SubstepCountCard({ metric, task }) {
                             ...stepBarsRow(r, r.count, [
                                 { k: 'service', v: r.service },
                                 { k: 'substep.status', v: r.statuses.map((s) => `${s.status} ×${s.count}`).join(' · ') },
-                                { k: '次数', v: String(r.count) },
+                                { k: t('rs.fmc.tipCount'), v: String(r.count) },
                             ]),
                             segments,
                         };
@@ -652,14 +653,14 @@ export function SubstepCountCard({ metric, task }) {
  * y = token 数（counter 直读，JVM 私有 = 本 run 消耗）；零基线、柱顶千分位、y 轴 k 缩写；
  * tooltip 永远放全部五维度完整原始值 + 精确 token 数。无堆叠、无合并（消耗量 counter，非次数 counter）。
  */
-function makeInferenceTokensCard(direction, caption) {
+function makeInferenceTokensCard(direction, captionKey) {
     return function InferenceTokensCard({ metric, task }) {
         const state = useRunMetric(task, (client, runId) => fetchInferenceTokens(client, runId, direction));
         return (
             <FinalizedCard metric={metric} state={state}>
                 {(rows) => (
                     <ServiceBars
-                        caption={caption}
+                        caption={t(captionKey)}
                         thousands
                         rows={rows.map((r) => ({
                             key: `${r.agent}|${r.service}|${r.categoryDims.map((d) => d.value).join('|')}`,
@@ -687,8 +688,8 @@ function makeInferenceTokensCard(direction, caption) {
     };
 }
 
-export const InputTokensCard = makeInferenceTokensCard('input', '输入 Token 消耗 · token');
-export const OutputTokensCard = makeInferenceTokensCard('output', '输出 Token 消耗 · token');
+export const InputTokensCard = makeInferenceTokensCard('input', 'rs.fmc.caption.inputTokens');
+export const OutputTokensCard = makeInferenceTokensCard('output', 'rs.fmc.caption.outputTokens');
 
 /**
  * 视觉宽度：CJK（含全角标点）计 2、其余计 1——12px 字号下 ≈6.4px/单位。

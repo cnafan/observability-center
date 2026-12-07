@@ -177,3 +177,8 @@ export function metricDesc(name) {
     const key = `metricDesc.${name}`;
     return hasText(key) ? t(key) : '';
 }
+
+/** 并列项的分隔符：中文用顿号，英文用逗号。 */
+export function listSeparator() {
+    return getLocale() === 'zh' ? '、' : ', ';
+}

@@ -1,6 +1,6 @@
 import React from 'react';
 import { useState } from 'react';
-import { AGENT_LABELS } from '../lib/constants';
+import { t } from '../i18n';
 import { IdChip } from '../ui/common';
 import { AttrInspector } from '../ui/inspector';
 import { SpanTree } from '../ui/span-tree';
@@ -15,7 +15,6 @@ export function TraceContent({ task, onJumpToLog = null }) {
     }
     const selSpan = (s) => setSel({
         kind: 'span',
-        title: `Span 属性 · ${s.operationName}（${AGENT_LABELS[s.service] || s.service}）`,
         id: s.spanID,
         attrs: s.tags || {},
         spanRef: s,
@@ -28,8 +27,8 @@ export function TraceContent({ task, onJumpToLog = null }) {
             <div className="obs-panel obs-split-left">
                 <div className="obs-prom-panel-head">
                     <div className="obs-prom-panel-title">
-                        <span className="obs-prom-expr">协作任务 Trace · 观测信号挂接关系</span>
-                        <span className="obs-prom-panel-sub">按 Span 父子层级展示 · 点行在右侧查看属性 · Jaeger v2 → OpenSearch jaeger-*</span>
+                        <span className="obs-prom-expr">{t('rs.trace.title')}</span>
+                        <span className="obs-prom-panel-sub">{t('rs.trace.note')}</span>
                     </div>
                     {task.trace?.traceID && <IdChip id={task.trace.traceID} prefix="TraceID" tone="blue" />}
                 </div>

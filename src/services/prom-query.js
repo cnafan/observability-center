@@ -11,6 +11,8 @@
  * （_metric_window 的 run 窗口分支：startedAt-15s ~ startedAt+duration+30s）。
  */
 
+import { t } from '../i18n/index.js';
+
 /** Prometheus 指标保留期；超期显示「指标已过期」降级提示，不算查询失败。 */
 export const METRIC_RETENTION_MS = 48 * 60 * 60 * 1000;
 
@@ -34,7 +36,7 @@ function loadRunSnapshot(client, runId) {
     const entry = { promise: null, ts: Date.now() };
     entry.promise = client.getMetrics(runId, { windowMin: 0 })
         .then((res) => {
-            if (res?.error) throw new Error(res.error?.message || '指标数据源不可用');
+            if (res?.error) throw new Error(res.error?.message || t('rs.query.unavailable'));
             const byMetric = new Map();
             for (const signal of res?.signals || []) {
                 if (signal?.metric && !byMetric.has(signal.metric)) byMetric.set(signal.metric, signal.series || []);
@@ -58,7 +60,7 @@ function loadRunSnapshot(client, runId) {
 export async function fetchSeries(client, runId, metricName) {
     const byMetric = await loadRunSnapshot(client, runId);
     const series = byMetric.get(metricName);
-    if (!series) throw new Error(`查询服务未返回指标 ${metricName}`);
+    if (!series) throw new Error(t('rs.query.missing', { name: metricName }));
     return series;
 }
 

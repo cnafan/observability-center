@@ -206,22 +206,22 @@ function MetricCard({ metric, task, charts, usingApi, dataset }) {
     let headline = null;
     let headlineNote = '';
     if (breakdown.length > 0) {
-        headline = fmtValue(metric.unit, breakdown[0].avg);
+        headline = fmtValue(metric.unit, breakdown[0].avg, t);
         headlineNote = t('rs.m.headlineBreakdown', {
             label: t(BREAKDOWN_LABEL_KEYS[breakdownLabel] || 'rs.m.breakdown.dimension'),
             value: breakdown[0].label,
             count: breakdown[0].count,
         });
     } else if (stat?.avg != null) {
-        headline = fmtValue(metric.unit, stat.avg);
+        headline = fmtValue(metric.unit, stat.avg, t);
         headlineNote = t('rs.m.headlineAvg', { count: stat.count ?? '—' });
     } else if (stat?.value != null) {
-        headline = fmtValue(metric.unit, stat.value);
+        headline = fmtValue(metric.unit, stat.value, t);
         headlineNote = t('rs.m.headlineCumulative');
     } else if (!usingApi) {
         const vals = (task.signals || []).filter((s) => s.metric === metric.name).flatMap((s) => s.samples || []);
         if (vals.length) {
-            headline = fmtValue(metric.unit, vals[vals.length - 1].value);
+            headline = fmtValue(metric.unit, vals[vals.length - 1].value, t);
             headlineNote = t('rs.m.headlineSample');
         }
     }
@@ -235,7 +235,7 @@ function MetricCard({ metric, task, charts, usingApi, dataset }) {
                 <span className="obs-mcard-name" title={metric.name}>{metric.name}</span>
                 <span className="obs-mcard-type" title={t('rs.m.typeTitle')}>{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
             </div>
-            {metric.desc && <div className="obs-mcard-desc" title={metric.desc}>{metricDesc(metric.name) || metric.desc}</div>}
+            {metric.desc && <div className="obs-mcard-desc" title={metricDesc(metric.name) || metric.desc}>{metricDesc(metric.name) || metric.desc}</div>}
             <div className="obs-mcard-body">
                 {missing ? (
                     <div className="obs-sig-none obs-prom-missing">
