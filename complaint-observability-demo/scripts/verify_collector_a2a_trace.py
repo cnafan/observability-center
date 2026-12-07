@@ -35,7 +35,7 @@ def string_attribute(block, name):
     return match.group(1) if match else ""
 
 
-def verify(path, run_id, scenario="success"):
+def verify(path, run_id, scenario="success", isolated=False):
     text = Path(path).read_text(encoding="utf-8-sig", errors="replace")
     services = [(m.start(), m.group(1)) for m in re.finditer(
         r"(?m)^\s*-> service\.name: Str\(([^)]+)\)\s*$", text)]
@@ -65,6 +65,8 @@ def verify(path, run_id, scenario="success"):
     trace_id, push_id, trace_association = webhook_logs[0]
     if trace_association != "matched":
         raise ValueError("webhook did not receive a matching sender trace context")
+    if isolated and {span["Trace ID"] for span in spans} != {trace_id}:
+        raise ValueError("isolated run contains spans in other traces")
     trace = [span for span in spans if span["Trace ID"] == trace_id]
     by_id = {span["ID"]: span for span in trace}
     if len(by_id) != len(trace):
@@ -137,5 +139,6 @@ if __name__ == "__main__":
     parser.add_argument("log_file", help="Collector detailed debug-exporter log")
     parser.add_argument("run_id", help="exact demo run ID")
     parser.add_argument("--case", choices=("success", "authorization-denied", "diagnosis-failed"), default="success")
+    parser.add_argument("--isolated", action="store_true", help="fail if any span in the input is in another trace")
     args = parser.parse_args()
-    print(json.dumps(verify(args.log_file, args.run_id, args.case), ensure_ascii=False))
+    print(json.dumps(verify(args.log_file, args.run_id, args.case, args.isolated), ensure_ascii=False))
