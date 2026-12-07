@@ -255,8 +255,7 @@ class WorkflowRepository:
                 "agents": agents,
                 "serviceName": self._report_service_name(report),
                 "metricServiceNames": self._metric_service_names(report, path, metric_service_name),
-                # 步骤名取 step（如「投诉受理」）；task 是该步骤内的任务描述，仅在没有 step 时兜底
-                "steps": [{"name": item.get("step") or item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
+                "steps": [{"name": item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
 
     @staticmethod
     def _find_psop(workflow_id):

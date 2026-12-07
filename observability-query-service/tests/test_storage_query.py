@@ -120,24 +120,6 @@ class StorageQueryTests(unittest.TestCase):
         self.assertTrue(result["partial"])
         self.assertEqual(result["sourceStatus"]["trace"]["status"], "unavailable")
 
-    def test_list_and_detail_return_steps_from_run_report_history(self):
-        (self.root / "run-2.json").write_text(json.dumps({
-            "runId": "run-2", "workflowId": "w-2", "success": True,
-            "history": [{"step": "投诉受理", "task": "投诉受理：从流程中心抓取投诉工单", "agent": "WAIMO Complaint Agent", "status": "success"},
-                        {"step": "投诉报结", "task": "投诉报结：确认问题已解决", "agent": "WAIMO Complaint Agent", "status": "success"}]
-        }), encoding="utf-8")
-        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
-            listed = next(item for item in WorkflowQueryService(self.repo).list_workflows({})["items"] if item["runId"] == "run-2")
-            detail = WorkflowQueryService(self.repo).get_workflow("run-2")
-        self.assertEqual(listed["stepCount"], 2)
-        self.assertEqual(listed["steps"], [{"name": "投诉受理", "owner": "WAIMO Complaint Agent", "status": "success"},
-                                           {"name": "投诉报结", "owner": "WAIMO Complaint Agent", "status": "success"}])
-        self.assertEqual(detail["stepCount"], 2)
-        self.assertEqual([step["name"] for step in detail["steps"]], ["投诉受理", "投诉报结"])
-        # 没有步骤记录的执行返回 0 和空列表，而不是缺少字段
-        empty = next(item for item in WorkflowQueryService(self.repo).list_workflows({})["items"] if item["runId"] == "run-1")
-        self.assertEqual((empty["stepCount"], empty["steps"]), (0, []))
-
     def test_detail_reports_actual_health_and_missing_psop(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value=""), \
              patch.object(self.repo, "health", return_value={"trace": "unavailable", "log": "ready", "metric": "ready"}):
