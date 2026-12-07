@@ -26,6 +26,7 @@ param(
     [string]$OtelEndpoint = 'http://127.0.0.1:14317',
     [string]$WorkflowEngineVersion = '',
     [string]$ObservabilityVersion = '',
+    [string]$ObservabilityIntegrationVersion = '',
     [int]$WestPort = 9101,
     [int]$EastPort = 9102,
     [int]$TransportPort = 9103,
@@ -56,6 +57,7 @@ New-Item -ItemType Directory -Force -Path $artifactRoot, $logRoot | Out-Null
 $mavenOverrides = @()
 if ($WorkflowEngineVersion) { $mavenOverrides += "-Dworkflow.engine.version=$WorkflowEngineVersion" }
 if ($ObservabilityVersion) { $mavenOverrides += "-Dobservability.version=$ObservabilityVersion" }
+if ($ObservabilityIntegrationVersion) { $mavenOverrides += "-Dobservability.integration.version=$ObservabilityIntegrationVersion" }
 & mvn -B -ntp package '-DskipTests' @mavenOverrides
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 & mvn -B -ntp dependency:build-classpath "-Dmdep.outputFile=$demoRoot\target\classpath.txt" '-Dmdep.includeScope=runtime' '-Dmdep.regenerateFile=true' @mavenOverrides

@@ -33,6 +33,7 @@ cd "$demo_root"
 maven_overrides=()
 if [[ -n "${WORKFLOW_ENGINE_VERSION:-}" ]]; then maven_overrides+=("-Dworkflow.engine.version=$WORKFLOW_ENGINE_VERSION"); fi
 if [[ -n "${OBSERVABILITY_VERSION:-}" ]]; then maven_overrides+=("-Dobservability.version=$OBSERVABILITY_VERSION"); fi
+if [[ -n "${OBSERVABILITY_INTEGRATION_VERSION:-}" ]]; then maven_overrides+=("-Dobservability.integration.version=$OBSERVABILITY_INTEGRATION_VERSION"); fi
 mvn -B -ntp package -DskipTests "${maven_overrides[@]}"
 mvn -B -ntp dependency:build-classpath -Dmdep.outputFile="$demo_root/target/classpath.txt" -Dmdep.includeScope=runtime -Dmdep.regenerateFile=true "${maven_overrides[@]}"
 classpath="$demo_root/target/classes:$(tr -d '\r\n' < "$demo_root/target/classpath.txt")"

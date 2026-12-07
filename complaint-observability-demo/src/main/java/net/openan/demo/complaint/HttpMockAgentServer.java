@@ -188,6 +188,22 @@ final class HttpMockAgentServer implements AutoCloseable {
                             .executor(TraceContextPropagation.wrap(agentExecutor))
                             .eventConsumerExecutor(TraceContextPropagation.wrap(agentExecutor))
                             .build();
+            if (router != null) {
+                requestHandler = net.openan.observability.a2a.ObservedRequestHandler.wrap(
+                        requestHandler, router.observability(), RouterAgentExecutor::requestHeaders,
+                        (operation, request) -> {
+                            if (!(request instanceof org.a2aproject.sdk.spec.MessageSendParams params) || params.message() == null)
+                                return Map.of();
+                            Message message = params.message();
+                            Map<String, Object> values = new LinkedHashMap<>(MockAgentRouter.taskAttributes(
+                                    agentName, message.metadata() == null ? Map.of() : message.metadata()));
+                            values.putAll(A2AObservationAttributes.inbound(agentName, card.version(), message));
+                            return values;
+                        }, (operation, request, response, span) -> {
+                            if (response instanceof org.a2aproject.sdk.spec.EventKind event)
+                                span.attributes(Map.of("response", A2AObservationAttributes.response(event)));
+                        });
+            }
             RestHandler restHandler =
                     new RestHandler(card, new AgentCardCacheMetadata(card, null), requestHandler, Runnable::run);
             HttpMockAgentServer result = new HttpMockAgentServer(
@@ -288,7 +304,7 @@ final class HttpMockAgentServer implements AutoCloseable {
             if ("POST".equalsIgnoreCase(request.method()) && "/callbacks/diagnosis".equals(path)
                     && callbacks != null) {
                 try {
-                    boolean accepted = callbacks.receiveWebhook(request.body());
+                    boolean accepted = callbacks.receiveWebhook(request.body(), request.headers());
                     return new RestHandler.HTTPRestResponse(accepted ? 202 : 404,
                             "application/json", accepted ? "{\"status\":\"accepted\"}" : "{\"status\":\"unknown\"}");
                 } catch (IOException | IllegalArgumentException invalid) {
@@ -651,7 +667,8 @@ final class HttpMockAgentServer implements AutoCloseable {
             if (restoration) router.startRestorationStream(runId, emitter);
             if (diagnosis) emitter.startWork();
             try {
-                try (var scope = TraceContextPropagation.extractToCurrent(headers, HEADER_GETTER)) {
+                try (var scope = net.openan.observability.a2a.ObservedRequestHandler.currentServerSpan() == null
+                        ? TraceContextPropagation.extractToCurrent(headers, HEADER_GETTER) : null) {
                     result = router.dispatchInbound(agentName, content,
                             A2AObservationAttributes.inbound(agentName, agentVersion, message));
                 }
@@ -691,10 +708,14 @@ final class HttpMockAgentServer implements AutoCloseable {
         }
 
         private static Map<String, String> requestHeaders(RequestContext context) {
-            if (context.getCallContext() == null || context.getCallContext().getState() == null) {
+            return requestHeaders(context.getCallContext());
+        }
+
+        private static Map<String, String> requestHeaders(ServerCallContext context) {
+            if (context == null || context.getState() == null) {
                 return Map.of();
             }
-            Object value = context.getCallContext().getState().get("headers");
+            Object value = context.getState().get("headers");
             if (value instanceof Map<?, ?> values) {
                 Map<String, String> headers = new LinkedHashMap<>();
                 values.forEach((key, header) -> {

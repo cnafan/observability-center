@@ -30,18 +30,18 @@ import org.a2aproject.sdk.spec.TextPart;
 /** Associates the active restoration stream with the original workflow run. */
 final class RestorationStreams {
     private record Stream(AgentEmitter emitter, Observability observe, ObservationSpan parent,
-                          Map<String, Object> attributes) { }
+                          Map<String, Object> attributes, boolean adapterManaged) { }
     private static final ConcurrentHashMap<String, Stream> ACTIVE = new ConcurrentHashMap<>();
     private RestorationStreams() { }
 
     static void register(String runId, AgentEmitter emitter, Observability observe) {
-        if (ACTIVE.putIfAbsent(runId, new Stream(emitter, observe, null, Map.of())) != null)
+        if (ACTIVE.putIfAbsent(runId, new Stream(emitter, observe, null, Map.of(), false)) != null)
             throw new IllegalStateException("Restoration stream already active");
     }
 
-    static void setParent(String runId, ObservationSpan span, Map<String, Object> parentAttributes) {
+    static void setParent(String runId, ObservationSpan span, Map<String, Object> parentAttributes, boolean adapterManaged) {
         ACTIVE.computeIfPresent(runId, (key, old) -> new Stream(old.emitter(), old.observe(), span,
-                new java.util.LinkedHashMap<>(parentAttributes)));
+                new java.util.LinkedHashMap<>(parentAttributes), adapterManaged));
     }
 
     static void emit(String runId, String stage, String text) {
@@ -64,7 +64,7 @@ final class RestorationStreams {
                 ? "Restoration Plan Notification" : "Restoration Notification";
         Case2BusinessScenario.streamAttributes(skill).forEach(attributes::put);
         attributes.put("response", A2AObservationAttributes.artifactUpdateResponse(stage, append, lastChunk, 1));
-        try (ObservationSpan event = stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
+        try (ObservationSpan event = stream.adapterManaged() ? null : stream.observe().trace("SendStreamingMessage-event", SignalKind.SERVER,
                 A2AObservationAttributes.streamChildAttributes(attributes, true), stream.parent())) {
             Map<String, Object> metadata = new java.util.LinkedHashMap<>();
             metadata.put("demo.stage", stage);
@@ -80,11 +80,11 @@ final class RestorationStreams {
             logAttributes.put("agent", "Transport Complaint Agent");
             logAttributes.put("skill", skill);
             logAttributes.put("status", "sent");
-            try (var scope = event.makeCurrent()) {
+            try (var scope = (event == null ? stream.parent() : event).makeCurrent()) {
                 stream.observe().logRecord("demo.task", net.openan.observability.LogSeverity.INFO,
                         text, logAttributes, null, null, null);
             }
-            event.ok();
+            if (event != null) event.ok();
             stream.observe().metric("notification.count", 1, Map.of(
                     "notification.topic", Case2BusinessScenario.notificationTopic(skill),
                     "notification.result", "sent"));
@@ -94,6 +94,7 @@ final class RestorationStreams {
     static void finish(String runId, boolean success) {
         Stream stream = ACTIVE.remove(runId);
         if (stream == null || stream.parent() == null) return;
+        if (stream.adapterManaged()) return;
         String taskState = success ? "completed" : "failed";
         Map<String, Object> statusEvent = new java.util.LinkedHashMap<>(stream.attributes());
         statusEvent.put("operation.name", "SendStreamingMessage");

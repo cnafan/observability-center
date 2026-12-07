@@ -22,6 +22,7 @@ param(
     [string]$ObservabilitySource = '',
     [string]$WorkflowSource = '',
     [string]$ObservabilityVersion = '0.1.0-SNAPSHOT',
+    [string]$ObservabilityIntegrationVersion = '0.1.0-SNAPSHOT',
     [string]$WorkflowEngineVersion = '0.1.0-SNAPSHOT',
     [switch]$SkipAuxiliarySources
 )
@@ -111,7 +112,7 @@ Set-Location $observabilityRoot
 & mvn -B -ntp install "-Drevision=$ObservabilityVersion" '-DskipTests' '-Dcheckstyle.skip=true' '-Dmaven.javadoc.skip=true' '-Dmaven.source.skip=true'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 foreach ($module in @('observability-sdk-a2a-java', 'observability-sdk-a2at-llm')) {
-    & mvn -B -ntp -f (Join-Path $observabilityRoot "$module/pom.xml") install "-Dobservability.version=$ObservabilityVersion" '-DskipTests'
+    & mvn -B -ntp -f (Join-Path $observabilityRoot "$module/pom.xml") install "-Drevision=$ObservabilityIntegrationVersion" "-Dobservability.version=$ObservabilityVersion" '-DskipTests'
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 }
 
@@ -120,5 +121,5 @@ Set-Location $workflowRoot
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
 Set-Location $demoRoot
-& mvn -B -ntp test "-Dworkflow.engine.version=$WorkflowEngineVersion" "-Dobservability.version=$ObservabilityVersion" '-Ddemo.otel.enabled=false'
+& mvn -B -ntp test "-Dworkflow.engine.version=$WorkflowEngineVersion" "-Dobservability.version=$ObservabilityVersion" "-Dobservability.integration.version=$ObservabilityIntegrationVersion" '-Ddemo.otel.enabled=false'
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

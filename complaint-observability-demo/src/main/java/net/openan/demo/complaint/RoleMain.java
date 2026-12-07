@@ -80,7 +80,7 @@ public final class RoleMain {
             Path env = Path.of(System.getProperty("demo.a2at.env", "src/main/resources/a2at/demo.env"));
             Observability observe = sdk.observe();
             TaskTCodec taskT = new TaskTCodec(env, observe, spec.agentName());
-            DiagnosisCallbacks diagnosisCallbacks = spec == RoleSpec.WAIMO ? new DiagnosisCallbacks() : null;
+            DiagnosisCallbacks diagnosisCallbacks = spec == RoleSpec.WAIMO ? new DiagnosisCallbacks(observe) : null;
             observe.log("agent.lcm", LogSeverity.INFO, "Agent process starting",
                     lifecycleAttributes(spec, "starting"), (net.openan.observability.ObservationSpan) null);
             TraceParentRegistry traceParents = new TraceParentRegistry(null);

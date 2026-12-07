@@ -170,7 +170,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         Map<String, Object> metadata = params.message().metadata();
         String runId = String.valueOf(metadata.get("demo.run_id"));
         String taskId = String.valueOf(metadata.get("demo.task_id"));
-        var pending = diagnosisCallbacks.expect(runId, taskId, java.time.Duration.ofMillis(timeoutMillis));
+        var pending = diagnosisCallbacks.expect(runId, taskId, java.time.Duration.ofMillis(timeoutMillis), true);
         var original = params.configuration();
         var configuration = org.a2aproject.sdk.spec.MessageSendConfiguration.builder()
                 .returnImmediately(true)
@@ -183,7 +183,6 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
         try {
             EventKind accepted = transport.sendMessage(request, callContext);
             if (!(accepted instanceof Task task) || task.status() == null
-                    || task.status().state() == TaskState.TASK_STATE_FAILED
                     || task.status().state() == TaskState.TASK_STATE_REJECTED) {
                 throw new IOException("Diagnosis task was not accepted");
             }
@@ -192,6 +191,7 @@ final class SocketA2AJavaClientRuntime implements A2AJavaClientRuntime {
             pending.cancel(false);
             throw error;
         }
+        diagnosisCallbacks.bindAccepted(runId, taskId, acceptedTask.id(), acceptedTask.contextId());
         DiagnosisCallbacks.Result result = pending.get(timeoutMillis, TimeUnit.MILLISECONDS);
         if (!java.util.Objects.equals(acceptedTask.id(), result.a2aTaskId())
                 || !java.util.Objects.equals(acceptedTask.contextId(), result.a2aContextId())) {
