@@ -92,6 +92,15 @@ Set-Location <observability-center-clone>\complaint-observability-demo
 .\scripts\stop.ps1 -WslDistro Ubuntu
 ```
 
+如果本机有多个 SDK 工作目录，可以显式指定包含 `compose.yaml` 的存储配置目录；停止时使用相同路径。脚本会输出实际使用的 `LOCAL_STORAGE_ROOT`。
+
+```powershell
+.\scripts\start.ps1 -StorageRoot 'C:\path\to\observability-sdk-java\deploy\local-storage'
+.\scripts\stop.ps1 -StorageRoot 'C:\path\to\observability-sdk-java\deploy\local-storage'
+```
+
+也可以通过 `OPENAN_STORAGE_ROOT` 环境变量指定目录；Linux 的 `scripts/linux/start-storage.sh` 和 `stop-storage.sh` 使用同一个变量。未指定时按脚本列出的相对路径查找。
+
 当前已用 `wsl-storage-success-20261126` 和 `wsl-storage-denied-20261126` 完成两条路径的存储验收；两次均查到 Metric、Trace、Log，原始查询保存在对应的 `.storage.json` 文件中。
 
 四进程模式中，WAIMO 通过 `SendMessage` 下发诊断任务并接收任务已受理的响应；Transport 运行诊断阶段，使用预配置的 WAIMO webhook 推送模拟诊断结果。WAIMO 收到成功回调后使用 `SendStreamingMessage` 下发抢通任务，Transport 在实际 SSE 流中依次返回抢通方案和抢通结果。回调地址默认是 WAIMO 的 `demo.waimo.url` 加 `/callbacks/diagnosis`，可通过 Transport 进程的 `demo.diagnosis.webhook` 属性预配置；订阅过程不属于此 Demo 工作流。West 在诊断期间仍通过 `SendMessage` 与 Transport 协商缺失信息，授权请求通过 `SendMessage` 发往选定的 OMC。模拟 SLA 验证结果仍通过 Notification-T 消息上报。
