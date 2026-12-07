@@ -479,9 +479,10 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                 ))}
                             </div>
                             {filtered.map((t) => {
-                                // 列表接口只返回摘要：没有步骤 / token / 自动化数据时显示 — 或「未上报」，不拿其它字段顶替
+                                // 列表接口不返回 token 和自动化数据，缺失时显示 — 或「未上报」，不拿其它字段顶替
                                 const wfId = t.workflowId || t.workflow?.id || '';
-                                const steps = Array.isArray(t.steps) ? t.steps.length : null;
+                                // 步骤数：优先用查询服务返回的 stepCount（本次执行实际执行的步骤数）；模拟数据用自带的 steps 数组长度
+                                const steps = typeof t.stepCount === 'number' ? t.stepCount : (Array.isArray(t.steps) ? t.steps.length : null);
                                 const tTokens = Array.isArray(t.tokens) ? t.tokens.reduce((a, x) => a + x.tokens, 0) : null;
                                 const autoCls = t.automated === true ? 'obs-pill-ok' : t.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral';
                                 const autoText = t.automated === true ? '全自动' : t.automated === false ? '含人工' : '未上报';

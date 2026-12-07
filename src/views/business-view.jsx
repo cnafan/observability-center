@@ -131,21 +131,7 @@ function WorkflowTab({ task }) {
     const n = steps.length;
     const failed = steps.filter((s) => s.status === 'error').length;
     const tokens = task.tokens || [];
-    const spans = task.trace?.spans || [];
     const maxMs = Math.max(...steps.map((s) => s.durationMs), 1);
-
-    const agentAutomated = {};
-    const stepAutomated = {};
-    for (const s of spans) {
-        const subAuto = s.tags?.['gen_ai.agent.a2at.substep.automated'];
-        const stepAuto = s.tags?.['gen_ai.agent.a2at.workflow.step.automated'];
-        if (subAuto !== undefined && s.service) agentAutomated[s.service] = subAuto;
-        if (stepAuto !== undefined && s.service) stepAutomated[s.service] = stepAuto;
-    }
-    const stepsWithAuto = steps.map((s) => ({
-        ...s,
-        automated: s.automated !== undefined ? s.automated : (stepAutomated[s.owner] !== undefined ? stepAutomated[s.owner] : agentAutomated[s.owner]),
-    }));
 
     const agentTokMap = {};
     for (const t of tokens) {
@@ -164,8 +150,8 @@ function WorkflowTab({ task }) {
     const tokAll = tokIn + tokOut;
     const maxTok = Math.max(...Object.values(stepTokMap), 1);
 
-    const msSorted = sortSteps(stepsWithAuto, (s) => s.durationMs, msSort);
-    const tokSorted = sortSteps(stepsWithAuto, (s) => stepTokMap[s.name] || 0, tokSort);
+    const msSorted = sortSteps(steps, (s) => s.durationMs, msSort);
+    const tokSorted = sortSteps(steps, (s) => stepTokMap[s.name] || 0, tokSort);
 
     return (
         <DimBlock name="Step 指标" note="按 workflow.step.name">
@@ -180,7 +166,7 @@ function WorkflowTab({ task }) {
                 <Panel title="各步骤耗时" note={<SortSeg mode={msSort} onChange={setMsSort} />}>
                     <div className="obs-biz-steps">
                         {msSorted.map((s) => {
-                            const i = stepsWithAuto.indexOf(s);
+                            const i = steps.indexOf(s);
                             return (
                                 <StepRow key={i} s={s} idx={i} bar={msBar(s.durationMs / maxMs, s.status === 'error')}
                                     right={<>{fmtMs(s.durationMs)} <StatusPill status={s.status} /></>} />
@@ -191,7 +177,7 @@ function WorkflowTab({ task }) {
                 <Panel title="各步骤 token" note={<SortSeg mode={tokSort} onChange={setTokSort} />}>
                     <div className="obs-biz-steps">
                         {tokSorted.map((s) => {
-                            const i = stepsWithAuto.indexOf(s);
+                            const i = steps.indexOf(s);
                             const tok = stepTokMap[s.name] || 0;
                             const a = agentTokMap[s.owner] || { in: 0, out: 0 };
                             const sIn = a.in;

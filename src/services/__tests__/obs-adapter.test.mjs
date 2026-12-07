@@ -3,8 +3,8 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
-    buildTask, buildSignals, buildCharts, buildListMeta, flattenSpans, buildSpanTreeFromFlat,
-    categorizeLog, inferMetricType, parsePoints, humanizeWorkflowType,
+    buildTask, buildListTask, buildSignals, buildCharts, buildListMeta, flattenSpans, buildSpanTreeFromFlat,
+    categorizeLog, inferMetricType, parsePoints, humanizeWorkflowType, workflowAutomated,
 } from '../obs-adapter.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -34,6 +34,28 @@ check('categorizeLog(fallback): skill+agent no step -> agent', categorizeLog(nul
 check('categorizeLog(fallback): nothing -> message', categorizeLog(null, {}) === 'message');
 check('humanizeWorkflowType: WAIMO package -> zh (WAIMO)', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_WAIMO_Package') === '企业专线投诉处理（WAIMO）');
 check('humanizeWorkflowType: Transport package -> zh (Transport), longest key wins', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_Transport_Package') === '企业专线投诉处理（传输）');
+
+/* ---------- workflow.automated: taken from workflow spans, list/detail APIs do not return it ---------- */
+const AUTO_KEY = 'gen_ai.agent.a2at.workflow.automated';
+const autoSpan = (name, v) => ({ operationName: name, tags: { [AUTO_KEY]: v } });
+check('workflowAutomated: all true -> true', workflowAutomated([autoSpan('workflow', true), autoSpan('a2at.workflow', true)]) === true);
+check('workflowAutomated: any false -> false', workflowAutomated([autoSpan('workflow', true), autoSpan('workflow', false)]) === false);
+check('workflowAutomated: only workflow-level flag counts, step-level flag ignored -> undefined', workflowAutomated([{ operationName: 'workflow', tags: {} }, { operationName: 'step.x', tags: { 'gen_ai.agent.a2at.workflow.step.automated': false } }]) === undefined);
+
+const autoTrace = { resourceSpans: [{ resource: { attributes: [{ key: 'service.name', value: { stringValue: 'svc-a' } }] }, scopeSpans: [{ scope: { name: 'x' }, spans: [
+    { spanId: 'a1', name: 'workflow', kind: 1, startTimeUnixNano: '1000000000', endTimeUnixNano: '5000000000', attributes: [{ key: 'gen_ai.agent.a2at.workflow.automated', value: { boolValue: true } }] },
+    { spanId: 'a2', parentSpanId: 'a1', name: 'step.受理', kind: 1, startTimeUnixNano: '1000000000', endTimeUnixNano: '2000000000', attributes: [{ key: 'gen_ai.agent.a2at.workflow.step.automated', value: { boolValue: false } }] },
+] }] }] };
+const autoTask = buildTask({ runId: 'r1', workflowId: 'w1', workflowType: 'T', status: 'success', startedAt: new Date(0).toISOString(), psop: { steps: [{ name: '受理', subtasks: [{ agent: 'A' }] }, { name: '无Span步骤', subtasks: [{ agent: 'A' }] }] } }, autoTrace, {}, {});
+check('buildTask: task.automated read from the workflow span', autoTask.automated === true, String(autoTask.automated));
+check('buildTask: step.automated read from the step span matching the PSOP step', autoTask.steps[0].automated === false, String(autoTask.steps[0].automated));
+check('buildTask: step without a matching span -> automated undefined', autoTask.steps[1].automated === undefined, String(autoTask.steps[1].automated));
+
+/* ---------- list item: stepCount / steps come from the list API ---------- */
+const listedWithSteps = buildListTask({ runId: 'r9', workflowId: 'w9', workflowType: 'T', status: 'success', stepCount: 6, steps: [{ name: 'a' }, { name: 'b' }] });
+check('buildListTask: stepCount and steps passed through from the list API', listedWithSteps.stepCount === 6 && listedWithSteps.steps.length === 2);
+const listedWithoutSteps = buildListTask({ runId: 'r8', workflowId: 'w8', workflowType: 'T', status: 'success' });
+check('buildListTask: no step data -> stepCount undefined', listedWithoutSteps.stepCount === undefined);
 
 /* ---------- trace: hierarchy derived WITHOUT parentSpanId (two-level nesting) ---------- */
 const spans = flattenSpans(fx.trace.resourceSpans);
