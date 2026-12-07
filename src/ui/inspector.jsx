@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, EventNameTag, SeverityBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtClockMs, fmtMs, fmtTime } from '../lib/format';
+import { agentLabel, t } from '../i18n';
 import {
     TOKEN_ATTR_INPUT,
     TOKEN_ATTR_OUTPUT,
@@ -69,6 +70,12 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const bodyRef = useRef(null);
     const [bodyOpen, setBodyOpen] = useState(false);
     const [bodyOverflow, setBodyOverflow] = useState(false);
+    // 标题按所选对象的类别在渲染时生成，语言切换后随之更新
+    const title = sel?.kind === 'log'
+        ? t('rs.log.attrsTitle')
+        : sel?.kind === 'span'
+            ? t('rs.trace.spanAttrsTitle', { op: sel.spanRef.operationName, agent: agentLabel(sel.spanRef.service) })
+            : (sel?.title || t('rs.inspector.title'));
     useEffect(() => {
         // 切换日志时回到收起态；内容高度超过折叠阈值才显示展开按钮
         setBodyOpen(false);
@@ -78,9 +85,9 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
         <div className="obs-panel obs-attrinspector">
             <div className="obs-prom-panel-head">
                 <div className="obs-prom-panel-title">
-                    <span className="obs-prom-expr">{sel?.title || '属性查看器'}</span>
+                    <span className="obs-prom-expr">{title}</span>
                     <span className="obs-prom-panel-sub">
-                        {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
+                        {sel ? t('rs.inspector.detail') : t('rs.inspector.hint')}
                     </span>
                 </div>
                 {sel?.kind === 'span' && sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone="indigo" />}

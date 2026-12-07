@@ -137,3 +137,43 @@ export function workflowTitle(task) {
     }
     return task?.title || type.replace(/_/g, ' ');
 }
+
+/* ── 原始信号页面用到的、按维度取文案的辅助函数 ──
+ * lib/constants.jsx 里的页签和说明是带中文的固定数组；这里保留它们的顺序，只在渲染时换成当前语言的文案。 */
+
+const DIM_LABEL_KEYS = { message: 'dim.message', workflow: 'dim.workflow', agent: 'dim.agent', native: 'dim.native' };
+const DIM_NOTE_KEYS = { message: 'dim.note.message', workflow: 'dim.note.workflow', agent: 'dim.note.agent' };
+const LOG_DIM_NOTE_KEYS = { message: 'logDim.note.message', workflow: 'logDim.note.workflow', agent: 'logDim.note.agent', native: 'logDim.note.native' };
+const SIGNAL_TAB_KEYS = { metric: 'signal.tab.metric', trace: 'signal.tab.trace', log: 'signal.tab.log', dict: 'signal.tab.dict' };
+
+/** 顶层信号页签（Metric / Trace / Log / 数据信号字典）。 */
+export function signalTabs() {
+    return Object.entries(SIGNAL_TAB_KEYS).map(([key, labelKey]) => ({ key, label: t(labelKey) }));
+}
+
+/** 维度名称：message / workflow / agent / native。 */
+export function dimLabel(key) {
+    return t(DIM_LABEL_KEYS[key] || 'dim.agent');
+}
+
+/** Metric 页与字典页的维度说明。 */
+export function dimNote(key) {
+    return t(DIM_NOTE_KEYS[key] || 'dim.note.agent');
+}
+
+/** Log 页的维度说明。 */
+export function logDimNote(key) {
+    return t(LOG_DIM_NOTE_KEYS[key] || 'logDim.note.native');
+}
+
+/** 指标目录里的分组名称；未登记的分组原样返回。 */
+export function metricGroupName(group) {
+    const key = `metricGroup.${group}`;
+    return hasText(key) ? t(key) : group;
+}
+
+/** 指标目录里的含义说明；未登记的指标返回空字符串。 */
+export function metricDesc(name) {
+    const key = `metricDesc.${name}`;
+    return hasText(key) ? t(key) : '';
+}

@@ -1,8 +1,8 @@
 import React from 'react';
 import { useState } from 'react';
-import { SIGNAL_TABS } from '../lib/constants';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { explainNetworkError } from '../lib/net-error';
+import { signalTabs, t, useLocale, workflowTitle } from '../i18n';
 import { DimensionBlock, StatusPill } from '../ui/common';
 import { DictContent } from '../ui/dict';
 import { IconChevronLeft } from '../ui/icons';
@@ -15,6 +15,8 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
     const [signal, setSignal] = useState('metric'); // 顶层：metric | trace | log
     const [logFocus, setLogFocus] = useState(null); // 从 Trace 跳转 Log 时携带的 spanID 筛选（null = 显示全部日志）
     const [topoOpen, setTopoOpen] = useState(false); // 默认折叠为左侧窄条
+    // 订阅语言变化：门户切换语言时整页重新渲染
+    useLocale();
     const ready = task && !task._summary;
     // trace/log 页签锁定整页高度、左右双栏各自独立滚动；loading/error/未就绪时不锁（错误提示可能超一屏）
     const locked = ready && !loading && !error && (signal === 'trace' || signal === 'log');
@@ -27,11 +29,16 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
     return (
         <div className={`obs-body ${locked ? 'obs-body-locked' : ''}`}>
             <div className="obs-detail-head">
-                <button type="button" className="obs-btn" onClick={onBack}><IconChevronLeft /><span>返回列表</span></button>
+                <button type="button" className="obs-btn" onClick={onBack}><IconChevronLeft /><span>{t('rs.back')}</span></button>
                 <div className="obs-detail-title">
-                    <span className="obs-task-name">{task.title}</span>
+                    <span className="obs-task-name">{workflowTitle(task)}</span>
                     <span className="obs-task-meta">
-                        TraceID {task.trace?.traceID || task.traceId || task.runId} · 开始 {fmtTime(task.startedAt)}（{fmtAgo(task.startedAt)}）· 总耗时 {fmtMs(task.durationMs)}
+                        {t('rs.meta', {
+                            id: task.trace?.traceID || task.traceId || task.runId,
+                            time: fmtTime(task.startedAt),
+                            ago: fmtAgo(task.startedAt, t),
+                            duration: fmtMs(task.durationMs),
+                        })}
                     </span>
                 </div>
                 <StatusPill status={task.status} />
@@ -39,12 +46,12 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
 
             {loading && (
                 <div className="obs-panel obs-detail-state" role="status">
-                    <span className="obs-panel-note">正在加载该运行的 Trace / Log / Metric…</span>
+                    <span className="obs-panel-note">{t('rs.loading')}</span>
                 </div>
             )}
             {!loading && error && (
                 <div className="obs-panel obs-detail-state obs-detail-state-error" role="alert">
-                    <div className="obs-panel-title"><span>无法加载该运行的观测数据</span></div>
+                    <div className="obs-panel-title"><span>{t('rs.loadFailed')}</span></div>
                     <p className="obs-panel-note">{error}</p>
                     {explainNetworkError(error).length > 0 && (
                         <ul className="obs-detail-hint">
@@ -59,15 +66,15 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                 {topoOpen ? (
                     <div className="obs-topo">
                         <div className="obs-panel-title">
-                            <span>协作拓扑图</span>
-                            <span className="obs-panel-note">按 Trace Span 聚合</span>
+                            <span>{t('rs.topo.title')}</span>
+                            <span className="obs-panel-note">{t('rs.topo.note')}</span>
                             <button
                                 type="button"
                                 className="obs-btn obs-topo-toggle"
                                 onClick={() => setTopoOpen(false)}
-                                title="收起协作拓扑图（收起到左侧窄条）"
+                                title={t('rs.topo.collapseTitle')}
                             >
-                                收起 ‹
+                                {t('rs.topo.collapse')}
                             </button>
                         </div>
                         <TopologyGraph task={task} />
@@ -78,27 +85,27 @@ export function TaskDetailView({ task, dataset, onBack, loading = false, error =
                             type="button"
                             className="obs-btn obs-topo-rail-expand"
                             onClick={() => setTopoOpen(true)}
-                            title="展开协作拓扑图"
+                            title={t('rs.topo.expandTitle')}
                         >
                             »
                         </button>
-                        <span className="obs-topo-rail-label">协作拓扑图</span>
+                        <span className="obs-topo-rail-label">{t('rs.topo.title')}</span>
                     </div>
                 )}
                 <div className="obs-dim">
                     <div className="obs-dim-tabs">
-                        {SIGNAL_TABS.map((t) => (
+                        {signalTabs().map((tab) => (
                             <button
-                                key={t.key}
+                                key={tab.key}
                                 type="button"
-                                className={`obs-dim-tab ${signal === t.key ? 'obs-dim-tab-active' : ''}`}
-                                onClick={() => setSignal(t.key)}
-                            >{t.label}</button>
+                                className={`obs-dim-tab ${signal === tab.key ? 'obs-dim-tab-active' : ''}`}
+                                onClick={() => setSignal(tab.key)}
+                            >{tab.label}</button>
                         ))}
                     </div>
                     {signal === 'metric' && <MetricPromTab task={task} dataset={dataset} charts={charts} />}
                     {signal === 'trace' && (
-                        <DimensionBlock label="协作任务 Trace" note="同一 Trace 贯穿消息 / 工作流 / Agent 三个维度">
+                        <DimensionBlock label={t('rs.trace.block')} note={t('rs.trace.blockNote')}>
                             <TraceContent task={task} onJumpToLog={jumpToSpanLogs} />
                         </DimensionBlock>
                     )}

@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { zh } from '../zh.js';
 import { en } from '../en.js';
-import { t, taskTypeLabel, agentLabel, workflowTitle, detectLocale } from '../index.js';
+import { t, taskTypeLabel, agentLabel, workflowTitle, signalTabs, detectLocale } from '../index.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const srcRoot = path.resolve(here, '..', '..');
@@ -31,8 +31,8 @@ const mismatched = zhKeys.filter((k) => placeholders(zh[k]) !== placeholders(en[
 check('placeholders match between zh and en', mismatched.length === 0, mismatched.join(', '));
 
 // every message key written as a string literal in the internationalized files must exist
-const files = ['views/task-list.jsx', 'views/business-view.jsx', 'index.jsx', 'ui/common.jsx', 'lib/format.js', 'i18n/index.js'];
-const keyPattern = /['"]((?:common|ov|bv|toolbar|taskType|agent|workflowType)\.[A-Za-z0-9_.\- ]+)['"]/g;
+const files = ['views/task-list.jsx', 'views/business-view.jsx', 'views/task-detail.jsx', 'index.jsx', 'ui/common.jsx', 'ui/dict.jsx', 'ui/metric.jsx', 'ui/inspector.jsx', 'lib/format.js', 'i18n/index.js'];
+const keyPattern = /['"]((?:common|ov|bv|toolbar|taskType|agent|workflowType|rs|dim|logDim|signal|metricGroup|metricDesc)\.[A-Za-z0-9_.\- ]+)['"]/g;
 const used = new Set();
 for (const file of files) {
     const text = readFileSync(path.join(srcRoot, file), 'utf-8');
@@ -42,9 +42,14 @@ const undefinedKeys = [...used].filter((k) => !Object.prototype.hasOwnProperty.c
 check('every key referenced in source is defined in both dictionaries', undefinedKeys.length === 0, undefinedKeys.join(', '));
 
 // no message key stays unused (catches keys left behind after a rename).
-// taskType.* and agent.* are looked up with keys built at runtime, so they are not scanned as literals.
-const dynamicPrefixes = ['taskType.', 'agent.'];
-const unused = zhKeys.filter((k) => !used.has(k) && !dynamicPrefixes.some((p) => k.startsWith(p)));
+// taskType.*, agent.*, metricGroup.* and metricDesc.* are looked up with keys built at runtime, so they are not scanned as literals.
+// Temporary: the raw signals page is only partly migrated. Keys for the parts that still carry Chinese literals
+// (trace / log tabs, topology, charts, inspector body, network hints, finalized metric cards) are defined ahead of use.
+// Drop prefixes from pendingPrefixes as those files move to t().
+const dynamicPrefixes = ['taskType.', 'agent.', 'metricGroup.', 'metricDesc.'];
+const pendingPrefixes = ['rs.topo.', 'rs.trace.', 'rs.inspector.', 'rs.log.', 'rs.m.', 'rs.th.', 'rs.chart.', 'rs.idchip.', 'rs.query.', 'rs.net.', 'rs.fmc.'];
+const exempt = [...dynamicPrefixes, ...pendingPrefixes];
+const unused = zhKeys.filter((k) => !used.has(k) && !exempt.some((p) => k.startsWith(p)));
 check('no unused message keys', unused.length === 0, unused.join(', '));
 
 // behaviour. The locale comes from the environment (portal / html lang / browser language),
@@ -59,6 +64,9 @@ check('workflowTitle: query-service type translated', workflowTitle({ taskType: 
 check('workflowTitle: longest rule wins for the Transport package', workflowTitle({ taskType: 'IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_Transport_Package' }) === dict['workflowType.Enterprise_Private_Line_Complaint_Handling_Transport_Package']);
 check('workflowTitle: unregistered type keeps the record title', workflowTitle({ taskType: 'fault-diagnosis', title: '传输网故障诊断协作' }) === '传输网故障诊断协作');
 check('workflowTitle: empty type -> untitled', workflowTitle({ taskType: '', title: '' }) === dict['common.untitledWorkflow']);
+check('signalTabs: tab order is fixed and labels follow the detected locale',
+    JSON.stringify(signalTabs().map((tab) => tab.key)) === JSON.stringify(['metric', 'trace', 'log', 'dict'])
+    && signalTabs().every((tab) => tab.label === dict[`signal.tab.${tab.key}`]));
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);
