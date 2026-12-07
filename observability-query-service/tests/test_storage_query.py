@@ -34,6 +34,7 @@ class StorageQueryTests(unittest.TestCase):
         self.assertEqual(task["traceId"], "")
         self.assertFalse(any("trace-summaries" in url for url, _ in requests))
         self.assertIn({"term": {"attributes.run_id": "run-1"}}, requests[0][1]["query"]["bool"]["should"])
+        self.assertEqual(len(requests), 1, "must not fall back to shared workflow id")
 
     def test_signals_query_three_backends(self):
         task = {"runId": "run-1", "workflowId": "w", "traceId": "abc", "spanCount": 1,

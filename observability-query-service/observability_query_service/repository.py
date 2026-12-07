@@ -366,8 +366,7 @@ class WorkflowRepository:
         return services
 
     def _trace_id_for_run(self, run_id, workflow_id=""):
-        """反查 traceId：先按 run_id（Agent 执行日志，精确到本次执行）；
-        查不到再按 workflow.id 兜底（注意同一 workflowId 会被多次执行共用，此处取 traceId 最大的那条以保证确定性）。"""
+        """按 run_id 反查 traceId；workflow ID 可被多次执行共用，不能用于回退。"""
         def _query(should, sort):
             body = {"size": 1, "sort": sort, "_source": ["traceId"],
                     "query": {"bool": {"minimum_should_match": 1, "should": should}}}
@@ -382,13 +381,6 @@ class WorkflowRepository:
                                   [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}])
                 if trace_id:
                     return trace_id
-            except SourceUnavailable:
-                return ""
-        if workflow_id:
-            try:
-                return _query([{"term": {"attributes.gen_ai.agent.a2at.workflow.id.keyword": workflow_id}},
-                               {"term": {"attributes.gen_ai.agent.a2at.workflow.id": workflow_id}}],
-                              [{"traceId": {"order": "desc"}}])
             except SourceUnavailable:
                 return ""
         return ""
