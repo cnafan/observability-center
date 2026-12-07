@@ -288,6 +288,7 @@ export function buildTask(summary, trace, logs, metrics) {
         status: stepStatus(spans, st, mainService),
         startOffsetMs: stepOffset(spans, st, mainService),
         durationMs: stepDuration(spans, st, mainService),
+        automated: stepAutomated(spans, st, mainService),
     }));
 
     // 智能体：PSOP 子任务里的 agent（去重，保持顺序）
@@ -317,6 +318,7 @@ export function buildTask(summary, trace, logs, metrics) {
         taskId: summary.workflowId || summary.runId,
         runId: summary.runId,
         taskType: summary.workflowType || '',
+        automated: workflowAutomated(spans),
         title: humanizeWorkflowType(summary.workflowType),
         extension: summary.name || '',
         status: STATUS_MAP[summary.status] || summary.status || 'ok',
@@ -407,6 +409,12 @@ function stepDuration(spans, step, service) {
     return Math.max(0, (end - start) / 1e6);
 }
 
+/** 步骤级自动化标记：该步骤对应的 step Span 上的 gen_ai.agent.a2at.workflow.step.automated；未上报为 undefined。 */
+function stepAutomated(spans, step, service) {
+    const v = stepNode(spans, step, service)?.tags?.['gen_ai.agent.a2at.workflow.step.automated'];
+    return typeof v === 'boolean' ? v : undefined;
+}
+
 /** `IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_WAIMO_Package` → 可读标题。 */
 export function humanizeWorkflowType(t) {
     if (!t) return '未命名工作流';
@@ -418,6 +426,23 @@ export function humanizeWorkflowType(t) {
     ];
     for (const [k, v] of known) if (t.includes(k)) return v;
     return t.replace(/_/g, ' ');
+}
+
+/**
+ * 执行级自动化标记：来自 workflow Span 上的 gen_ai.agent.a2at.workflow.automated。
+ * 列表和详情接口不返回该字段，只能从 Trace 取。各服务的 workflow Span 都会带这个标记，
+ * 这里合并全部上报值：任一为 false 即含人工（返回 false），全部为 true 返回 true，都没有上报返回 undefined。
+ */
+export function workflowAutomated(spans) {
+    let reported = false;
+    let all = true;
+    for (const s of spans || []) {
+        const v = s.tags?.['gen_ai.agent.a2at.workflow.automated'];
+        if (typeof v !== 'boolean') continue;
+        reported = true;
+        if (!v) all = false;
+    }
+    return reported ? all : undefined;
 }
 
 /* ---------------------------------- Metric ---------------------------------- */
@@ -534,6 +559,8 @@ export function buildListTask(it) {
         traceId: it.traceId || '',
         name: it.name || '',
         agents: Array.isArray(it.agents) ? it.agents : [],   // v2 列表接口已返回（报告 history 的执行 Agent 去重）
+        stepCount: typeof it.stepCount === 'number' ? it.stepCount : undefined,   // 本次执行实际执行的步骤数（来自运行报告）
+        steps: Array.isArray(it.steps) ? it.steps : undefined,
         _summary: true,
     };
 }
