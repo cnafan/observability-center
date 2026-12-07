@@ -127,6 +127,78 @@ class WorkflowRepository:
                 return task
         return None
 
+    def enrich_workflow_summary(self, task):
+        """Derive execution-level observations from this run's trace only."""
+        task.update(automated=None, stepCount=None, totalStepCount=None, tokens=None,
+                    summaryStatus="unavailable")
+        if not task.get("traceId"):
+            return
+        try:
+            trace = self.trace(task, {})
+        except SourceUnavailable:
+            return
+        spans = [span for resource in trace.get("resourceSpans", [])
+                 for scope in resource.get("scopeSpans", []) for span in scope.get("spans", [])]
+        if not spans:
+            return
+
+        def attrs(span):
+            return {item.get("key"): next(iter(item.get("value", {}).values()), None)
+                    for item in span.get("attributes", [])}
+
+        by_id = {span.get("spanId"): span for span in spans if span.get("spanId")}
+        workflows = [span for span in spans if span.get("name") == "workflow"
+                     and attrs(span).get("gen_ai.agent.a2at.workflow.id") == task.get("workflowId")]
+        roots = [span for span in workflows if not span.get("parentSpanId")]
+        root = roots[0] if len(roots) == 1 else (workflows[0] if len(workflows) == 1 else None)
+        if root is None:
+            return
+        value = attrs(root).get("gen_ai.agent.a2at.workflow.automated")
+        task["automated"] = value if isinstance(value, bool) else None
+        steps = [span for span in spans if span.get("name", "").startswith("step.")]
+        own_steps = 0
+        incomplete = False
+        for span in steps:
+            parent = span.get("parentSpanId")
+            seen = set()
+            while parent and parent not in seen:
+                seen.add(parent)
+                ancestor = by_id.get(parent)
+                if not ancestor:
+                    incomplete = True
+                    break
+                if ancestor.get("name") == "workflow":
+                    own_steps += ancestor.get("spanId") == root.get("spanId")
+                    break
+                parent = ancestor.get("parentSpanId")
+            else:
+                incomplete = True
+        task["stepCount"] = own_steps if not incomplete else None
+        task["totalStepCount"] = len(steps) if not incomplete else None
+        sides = {"client": {"input": None, "output": None}, "server": {"input": None, "output": None}}
+        observed = False
+        for span in spans:
+            if span.get("name") not in ("SendMessage", "SendStreamingMessage", "SubscribeToTask", "SendPushNotification", "GetExtendedAgentCard"):
+                continue
+            side = {2: "server", 3: "client", "SPAN_KIND_SERVER": "server", "SPAN_KIND_CLIENT": "client"}.get(span.get("kind"))
+            if side is None:
+                continue
+            values = attrs(span)
+            for direction in ("input", "output"):
+                raw = values.get("gen_ai.usage." + direction + "_tokens")
+                try:
+                    number = int(raw)
+                    if number < 0 or isinstance(raw, bool):
+                        continue
+                except (TypeError, ValueError):
+                    continue
+                sides[side][direction] = (sides[side][direction] or 0) + number
+                observed = True
+        if observed:
+            task["tokens"] = {"client": sides["client"], "server": sides["server"],
+                              "scope": "observed_trace_spans", "partial": True}
+        task["summaryStatus"] = "partial" if incomplete or task["automated"] is None else "ready"
+
     def trace(self, task, options):
         trace_id = task.get("traceId")
         if not trace_id:
@@ -294,8 +366,7 @@ class WorkflowRepository:
         return services
 
     def _trace_id_for_run(self, run_id, workflow_id=""):
-        """反查 traceId：先按 run_id（Agent 执行日志，精确到本次执行）；
-        查不到再按 workflow.id 兜底（注意同一 workflowId 会被多次执行共用，此处取 traceId 最大的那条以保证确定性）。"""
+        """按 run_id 反查 traceId；workflow ID 可被多次执行共用，不能用于回退。"""
         def _query(should, sort):
             body = {"size": 1, "sort": sort, "_source": ["traceId"],
                     "query": {"bool": {"minimum_should_match": 1, "should": should}}}
@@ -310,13 +381,6 @@ class WorkflowRepository:
                                   [{"observedTimestamp": {"order": "asc", "unmapped_type": "date"}}])
                 if trace_id:
                     return trace_id
-            except SourceUnavailable:
-                return ""
-        if workflow_id:
-            try:
-                return _query([{"term": {"attributes.gen_ai.agent.a2at.workflow.id.keyword": workflow_id}},
-                               {"term": {"attributes.gen_ai.agent.a2at.workflow.id": workflow_id}}],
-                              [{"traceId": {"order": "desc"}}])
             except SourceUnavailable:
                 return ""
         return ""

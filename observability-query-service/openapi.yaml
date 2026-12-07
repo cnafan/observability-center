@@ -133,6 +133,11 @@ components:
         order: { type: string, enum: [asc, desc], default: desc }
         limit: { type: integer, minimum: 1, maximum: 100, default: 20 }
         cursor: { type: string }
+    TokenSide:
+      type: object
+      properties:
+        input: { type: integer, minimum: 0, nullable: true }
+        output: { type: integer, minimum: 0, nullable: true }
     WorkflowSummary:
       type: object
       required: [runId, workflowId, workflowType, name, status, startedAt, durationMs, spanCount, traceId]
@@ -145,6 +150,19 @@ components:
         startedAt: { type: string, format: date-time }
         durationMs: { type: integer, format: int64 }
         spanCount: { type: integer }
+        automated: { type: boolean, nullable: true, description: "Root workflow automation flag; null when unavailable or not reported." }
+        stepCount: { type: integer, nullable: true, description: "Steps owned by the root workflow." }
+        totalStepCount: { type: integer, nullable: true, description: "Steps across the execution trace, including nested workflows." }
+        summaryStatus: { type: string, enum: [ready, partial, unavailable] }
+        tokens:
+          type: object
+          nullable: true
+          description: "Observed protocol span token values by side; partial and not a billing total."
+          properties:
+            client: { $ref: '#/components/schemas/TokenSide' }
+            server: { $ref: '#/components/schemas/TokenSide' }
+            scope: { type: string, enum: [observed_trace_spans] }
+            partial: { type: boolean }
         traceId: { type: string }
         agents:
           type: array
@@ -165,6 +183,9 @@ components:
             total: { type: integer }
             success: { type: integer }
             error: { type: integer }
+            automatedCount: { type: integer }
+            automationUnknownCount: { type: integer }
+            automationRate: { type: number, nullable: true, description: "Automated runs divided by all filtered runs; unknown values remain in the denominator." }
             successRate: { type: number }
             avgDurationMs: { type: integer, format: int64 }
         facets:

@@ -59,6 +59,10 @@ Trace ID 优先来自对应的 `.storage.json` 报告，否则通过 OpenSearch 
 
 指标使用报告中的服务名和运行时间窗口查询 Prometheus。指标通常是服务级累计序列，可能包含同一服务的其他运行，不能视为单次运行的精确值；响应的 `collection.scope` 标为 `service`，指标响应标记为 `partial`。日志和 Trace 也依赖 Demo 已上报对应的关联字段。
 
+列表和详情从本次 Trace 读取根工作流的 `automated`，并按父子关系统计自身 `stepCount` 与包含嵌套工作流的 `totalStepCount`。缺少 Trace 或父子关系时返回 `null` 和对应的 `summaryStatus`。列表聚合的 `automationRate` 使用筛选后的全部执行作为分母，未上报状态计入 `automationUnknownCount`；分母为零时返回 `null`。
+
+`tokens` 按 CLIENT、SERVER 分别汇总主 A2A 操作 Span 的输入和输出属性，排除流事件及结束 Span。两侧可能代表不同模型调用，也可能反映同一调用；数据无法区分时不合并去重，也不推测缺失用量。该值始终标记 `partial`，Demo 的模型用量属于模拟估算，不能作为账单或完整执行消耗。
+
 没有 `.storage.json` 时，服务会根据已确认的 Trace ID 读取 Jaeger Span 的起止时间与数量。为适应短时运行的指标采集，默认窗口在 Trace 开始前扩展 15 秒、结束后扩展 30 秒；窗口内可能有其他运行的服务级样本。查询目录覆盖 SDK 的 18 类指标；流式及 token 指标仅在对应真实活动发生并产生样本时有值。
 
 日志查询匹配运行 ID，并在能够可靠确定 Trace ID 时同时匹配同一 Trace 的日志；一条日志即使同时满足两个条件也只返回一次。存储端未提供事件时间时 `timeUnixNano` 为 `0`，可使用 `observedTimestampUnixNano`；级别文本缺失时根据 OTLP 数字级别补充。默认最多返回 200 条，结果超过限制时 `partial` 为 `true`；当前尚不支持翻页。
