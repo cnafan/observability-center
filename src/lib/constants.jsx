@@ -70,7 +70,15 @@ export const LOG_DIM_NOTES = {
     message: 'message 事件',
     workflow: 'workflow / step 事件',
     agent: 'agent.lcm（生命周期）/ substep 事件）',
+    native: '非信号目录事件（系统、第三方组件与未识别来源）',
 };
+
+/** Log 页专用维度页签（含原生日志）；Metric / 字典页仍用 DIM_TABS / DIM_TAB_ORDER，勿混用。 */
+export const LOG_DIM_ORDER = [...DIM_TAB_ORDER, 'native'];
+export const LOG_DIM_TABS = [
+    ...DIM_TABS,
+    { key: 'native', label: '原生日志' },
+];
 
 /** 右侧属性查看器：统一显示 Span / 日志的属性（属性名 + 值 表格）。 */
 

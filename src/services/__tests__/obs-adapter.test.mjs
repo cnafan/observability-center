@@ -27,11 +27,9 @@ check('inferMetricType: plain -> gauge', inferMetricType('x_temperature') === 'g
 check('categorizeLog: event message -> message', categorizeLog('message') === 'message');
 check('categorizeLog: event workflow/step -> workflow', categorizeLog('workflow') === 'workflow' && categorizeLog('step') === 'workflow');
 check('categorizeLog: event agent.lcm/substep -> agent', categorizeLog('agent.lcm') === 'agent' && categorizeLog('substep') === 'agent');
-check('categorizeLog: demo 扩展 agent.task/demo.task -> agent', categorizeLog('agent.task') === 'agent' && categorizeLog('demo.task') === 'agent');
-check('categorizeLog: substep 事件带 workflow.step 属性仍归 agent', categorizeLog('substep', { 'gen_ai.agent.a2at.workflow.step.name': 'step1' }) === 'agent');
-check('categorizeLog(fallback): step+agent attrs -> workflow', categorizeLog(null, { step: 'step1', agent: 'A' }) === 'workflow');
-check('categorizeLog(fallback): skill+agent no step -> agent', categorizeLog(null, { skill: 'S', agent: 'A' }) === 'agent');
-check('categorizeLog(fallback): nothing -> message', categorizeLog(null, {}) === 'message');
+check('categorizeLog: 模拟器事件 agent.task/demo.task -> native', categorizeLog('agent.task') === 'native' && categorizeLog('demo.task') === 'native');
+check('categorizeLog: 无事件名 -> native', categorizeLog('') === 'native' && categorizeLog(null) === 'native' && categorizeLog(undefined) === 'native');
+check('categorizeLog: 未知名（如 http.request）-> native', categorizeLog('http.request') === 'native');
 check('humanizeWorkflowType: WAIMO package -> zh (WAIMO)', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_WAIMO_Package') === '企业专线投诉处理（WAIMO）');
 check('humanizeWorkflowType: Transport package -> zh (Transport), longest key wins', humanizeWorkflowType('IG1504D_AN_L4_Enterprise_Private_Line_Complaint_Handling_Transport_Package') === '企业专线投诉处理（传输）');
 
@@ -101,8 +99,8 @@ check('task: spans have startOffsetMs relative to first span', task.trace.spans[
 check('task: logs categorized, all carry spanID', task.logs.length === fx.logs.total && task.logs.every((l) => l.spanID), `${task.logs.length} vs ${fx.logs.total}`);
 const cats = {};
 for (const l of task.logs) cats[l.category] = (cats[l.category] || 0) + 1;
-// v2 语义：带 skill+agent 的记录是 Agent 执行日志（无论是否补了 step 属性），优先归 agent
-check('task: log categories derived (agent records win)', (cats.agent || 0) > 0, JSON.stringify(cats));
+// fixture 全部为模拟器任务日志（MockAgent completed，事件名 agent.task）→ 原生日志
+check('task: log categories derived (simulator logs -> native)', (cats.native || 0) === fx.logs.total, JSON.stringify(cats));
 check('task: log severity from severityNumber 9 -> INFO', task.logs.every((l) => l.severity === 'INFO'));
 check('task: log body extracted from stringValue', task.logs.every((l) => typeof l.body === 'string' && l.body.length > 0));
 check('task: sourceStatus captured', task._sourceStatus.trace === 'ready' && task._sourceStatus.log === 'ready' && task._sourceStatus.metric === 'ready');

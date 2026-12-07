@@ -212,21 +212,20 @@ function findDelegatingStep(workflows, currentStep, wfSpan) {
 /* ---------------------------------- Log ---------------------------------- */
 
 /**
- * 日志类别：优先按事件名前缀划分（信号目录标准事件 message / workflow / step /
- * agent.lcm / substep，
- * 无事件名或未知事件退回按 attributes 推导。
- * 注意：substep 属性须先于 workflow.step 属性判断——substep 日志携带关联
- * 属性 workflow.step.name/id，顺序反了会被错分到 workflow。
+ * 日志类别：按事件名精确匹配信号目录的五个标准事件（message / workflow / step /
+ * agent.lcm / substep）；其余一律归原生日志（native）——模拟器事件（agent.task、
+ * demo.task）、系统/第三方输出与无事件名的历史数据同属此类，不再按属性猜测。
  */
-export function categorizeLog(eventName, attrs = {}) {
-    const name = String(eventName || '');
-    if (name === 'message' || name.startsWith('message.')) return 'message';
-    if (name === 'workflow' || name === 'step' || name.startsWith('workflow.') || name.startsWith('step.')) return 'workflow';
-    if (name === 'substep' || name.startsWith('substep.') || name.startsWith('agent.')) return 'agent';
-    // 兜底：无事件名的旧数据 / 未知扩展事件，按属性推导
-    if (attrs.skill && attrs.agent) return 'agent';
-    if (attrs['gen_ai.agent.a2at.workflow.step.name'] || attrs['gen_ai.agent.a2at.workflow.id'] || attrs.step) return 'workflow';
-    return 'message';
+const LOG_EVENT_CATEGORIES = {
+    message: 'message',
+    workflow: 'workflow',
+    step: 'workflow',
+    substep: 'agent',
+    'agent.lcm': 'agent',
+};
+
+export function categorizeLog(eventName) {
+    return LOG_EVENT_CATEGORIES[String(eventName || '')] || 'native';
 }
 
 /* ---------------------------------- Task 模型 ---------------------------------- */
@@ -270,8 +269,8 @@ export function buildTask(summary, trace, logs, metrics) {
                 : Number(BigInt(l.observedTimestampUnixNano) / 1000000n),
             severity: severityName(l.severityNumber),
             severityNumber: l.severityNumber,
-            name: l.eventName || attrs.skill || attrs.step || attrs['gen_ai.agent.a2at.workflow.step.name'] || 'log',
-            category: categorizeLog(l.eventName, attrs),
+            name: l.eventName || 'log',
+            category: categorizeLog(l.eventName),
             body: typeof l.body?.stringValue === 'string' ? l.body.stringValue : (l.body?.stringValue ?? ''),
             service: attrs.agent || span?.service || '',
             spanID: l.spanId || span?.spanID || '',

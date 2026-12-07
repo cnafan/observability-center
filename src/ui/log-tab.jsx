@@ -1,13 +1,13 @@
 import React from 'react';
 import { useState } from 'react';
-import { DIM_TAB_ORDER, DIM_TABS, LOG_DIM_NOTES } from '../lib/constants';
+import { LOG_DIM_NOTES, LOG_DIM_ORDER, LOG_DIM_TABS } from '../lib/constants';
 import { AttrChip, DimensionBlock } from './common';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
 
-// log 页页签顺序：协作工作流第一、A2A-T 消息第二、Agent 第三（DIM_TAB_ORDER 与 Metric 页分组区块共用）
-const ORDERED_TABS = DIM_TAB_ORDER
-    .map((key) => DIM_TABS.find((t) => t.key === key))
+// log 页页签顺序：协作工作流第一、A2A-T 消息第二、Agent 第三、原生日志第四（仅 Log 页含 native）
+const ORDERED_TABS = LOG_DIM_ORDER
+    .map((key) => LOG_DIM_TABS.find((t) => t.key === key))
     .filter(Boolean);
 
 export function LogTab({ task, focus = null, onClearFocus = null }) {
