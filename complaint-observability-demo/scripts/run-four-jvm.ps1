@@ -26,6 +26,7 @@ param(
     [string]$OtelEndpoint = 'http://127.0.0.1:14317',
     [string]$WorkflowEngineVersion = '',
     [string]$ObservabilityVersion = '',
+    [string]$ObservabilityIntegrationVersion = '',
     [int]$TimeoutSeconds = 180,
     [int]$WestPort = 9101,
     [int]$EastPort = 9102,
@@ -39,7 +40,7 @@ $started = $false
 $reportPath = Join-Path $demoRoot "artifacts\$RunId.json"
 
 try {
-    & (Join-Path $PSScriptRoot 'start-four-jvm.ps1') -Case $Case -RunId $RunId -EnableTelemetry:$EnableTelemetry -OtelEndpoint $OtelEndpoint -WorkflowEngineVersion $WorkflowEngineVersion -ObservabilityVersion $ObservabilityVersion -WestPort $WestPort -EastPort $EastPort -TransportPort $TransportPort -WaimoPort $WaimoPort | Out-Host
+    & (Join-Path $PSScriptRoot 'start-four-jvm.ps1') -Case $Case -RunId $RunId -EnableTelemetry:$EnableTelemetry -OtelEndpoint $OtelEndpoint -WorkflowEngineVersion $WorkflowEngineVersion -ObservabilityVersion $ObservabilityVersion -ObservabilityIntegrationVersion $ObservabilityIntegrationVersion -WestPort $WestPort -EastPort $EastPort -TransportPort $TransportPort -WaimoPort $WaimoPort | Out-Host
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     $started = $true
     $deadline = [DateTimeOffset]::UtcNow.AddSeconds($TimeoutSeconds)

@@ -40,6 +40,7 @@ import net.openan.observability.LogSeverity;
 import net.openan.observability.Observability;
 import net.openan.observability.ObservationSpan;
 import net.openan.observability.SignalKind;
+import net.openan.observability.a2a.ObservedRequestHandler;
 import org.a2aproject.sdk.spec.TextPart;
 
 /** Routes workflow messages to deterministic MockAgent roles and records their execution. */
@@ -63,6 +64,8 @@ final class MockAgentRouter {
     private final TraceParentRegistry traceParents;
     private final LayeredTransportWorkflow transportWorkflow;
     private final ConcurrentLinkedQueue<Map<String, Object>> records = new ConcurrentLinkedQueue<>();
+
+    Observability observability() { return observe; }
 
     MockAgentRouter(String caseName, Observability observe, TaskTCodec taskT) {
         this(caseName, observe, taskT, null, null);
@@ -141,8 +144,12 @@ final class MockAgentRouter {
     attributes.putAll(protocolAttributes);
     String operation = "Leased-Line Complaint Restoration".equals(skill) ? "SendStreamingMessage" : "SendMessage";
     attributes.put("operation.name", operation);
-    try (ObservationSpan server = observe.trace(operation, SignalKind.SERVER, attributes)) {
-      if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server, attributes);
+    ObservationSpan activeServer = ObservedRequestHandler.currentServerSpan();
+    boolean adapterManaged = activeServer != null;
+    try (ObservationSpan ownedServer = adapterManaged ? null : observe.trace(operation, SignalKind.SERVER, attributes)) {
+      ObservationSpan server = adapterManaged ? activeServer : ownedServer;
+      if (adapterManaged) server.attributes(attributes);
+      if ("SendStreamingMessage".equals(operation)) RestorationStreams.setParent(runId, server, attributes, adapterManaged);
       Object requestBody = protocolAttributes.get("request");
       if (requestBody instanceof String requestJson) {
         observe.log("message", LogSeverity.INFO, requestJson, messageAttributes(metadata, skill, step), server);
@@ -279,7 +286,7 @@ final class MockAgentRouter {
                 return result;
             }
 
-  private static Map<String, Object> taskAttributes(
+  static Map<String, Object> taskAttributes(
       String agentName, Map<String, Object> metadata) {
     Map<String, Object> attributes = new LinkedHashMap<>();
     attributes.put("operation.name", "SendMessage");

@@ -14,6 +14,7 @@
         <workflow.engine.version>0.1.0-SNAPSHOT</workflow.engine.version>
         <a2at.version>1.1.1</a2at.version>
         <observability.version>0.1.0-SNAPSHOT</observability.version>
+        <observability.integration.version>0.1.0-SNAPSHOT</observability.integration.version>
         <a2a.java.version>1.2.0.Final</a2a.java.version>
         <jackson.version>2.19.2</jackson.version>
         <junit.version>5.11.4</junit.version>
@@ -53,12 +54,12 @@
         <dependency>
             <groupId>net.openan</groupId>
             <artifactId>observability-sdk-a2a-java</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>${observability.integration.version}</version>
         </dependency>
         <dependency>
             <groupId>net.openan</groupId>
             <artifactId>observability-sdk-a2at-llm</artifactId>
-            <version>0.1.0-SNAPSHOT</version>
+            <version>${observability.integration.version}</version>
         </dependency>
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
