@@ -1,6 +1,8 @@
 /**
  * 已定稿指标（docs/指标展示定稿.md §1/§2）取数层 —— 经查询服务（Observability Workflow
- * Query Service）的 metrics 接口按指标名单条查询，浏览器不再直查 Prometheus。
+ * Query Service）的 metrics 接口整页共享 run 级快照（一次 getMetrics 拉全量、按序列名
+ * 索引，见 loadRunSnapshot），浏览器不再直查 Prometheus。注意：任一指标查询失败会让
+ * 快照整体失败，整页指标卡共享同一错误态。
  *
  * demo 每 run 启动新 JVM：Prometheus 原始累计值 = 本 run 值（_sum = 本 run 总耗时，
  * _count = 本 run 观测数），序列首样本即终值（累计在首个 60s 导出周期内完成）→
@@ -15,18 +17,49 @@ export const METRIC_RETENTION_MS = 48 * 60 * 60 * 1000;
 const WF_DURATION_BASE = 'gen_ai_agent_a2at_workflow_duration_milliseconds';
 
 /**
- * 单指标取数：getMetrics 按 metric 名过滤（服务端只执行 1 条 PromQL），windowMin: 0
- * 覆盖 obs-api 默认注入的 5 分钟固定窗 → 服务端 _metric_window 走 run 窗口分支；
- * step 沿用 obs-api 默认 15s（run 窗口 ~48s，60s 步长求值点可能全落在首样本前 → 恒空，run 007 实测）。
- * 成功返回 signals[0].series（Prom range 序列，与直查时同形，聚合层零改动）；
- * 数据源不可用 / 未返回该指标抛 Error，调用方显示错误态，不静默清零。
+ * Run 级指标快照：一次 getMetrics（不带 metric 过滤）拉回服务端全部指标序列并按
+ * 序列名索引，18 张定稿卡共享 —— 每卡一请求（~23 个 HTTP 并发）收敛为整页 1 个；
+ * 快照带 TTL 缓存（run 数据不可变，60s 仅防进行中 run 追加样本），页签来回切换 /
+ * 重选同一 run 直接命中（0 请求）。失败不缓存，下次挂载即重试。
+ * windowMin: 0 覆盖 obs-api 默认注入的 5 分钟固定窗 → 服务端 _metric_window 走
+ * run 窗口分支（startedAt-15s ~ startedAt+duration+30s）；step 沿用 obs-api 默认 15s。
+ */
+const SNAPSHOT_TTL_MS = 60_000;
+const snapshotCache = new Map(); // runId → { promise, ts }
+
+function loadRunSnapshot(client, runId) {
+    const hit = snapshotCache.get(runId);
+    if (hit && Date.now() - hit.ts < SNAPSHOT_TTL_MS) return hit.promise;
+    if (snapshotCache.size > 20) snapshotCache.clear();
+    const entry = { promise: null, ts: Date.now() };
+    entry.promise = client.getMetrics(runId, { windowMin: 0 })
+        .then((res) => {
+            if (res?.error) throw new Error(res.error?.message || '指标数据源不可用');
+            const byMetric = new Map();
+            for (const signal of res?.signals || []) {
+                if (signal?.metric && !byMetric.has(signal.metric)) byMetric.set(signal.metric, signal.series || []);
+            }
+            return byMetric;
+        })
+        .catch((e) => {
+            snapshotCache.delete(runId);
+            throw e;
+        });
+    snapshotCache.set(runId, entry);
+    return entry.promise;
+}
+
+/**
+ * 单指标取数：从 run 快照按序列名取（快照整页共享，见 loadRunSnapshot）。
+ * 成功返回该序列（Prom range 序列，与逐指标直查时同形，聚合层零改动；
+ * 空序列 = 指标存在但无采样，返回 []）；数据源不可用 / 未返回该指标抛 Error，
+ * 调用方显示错误态，不静默清零。
  */
 export async function fetchSeries(client, runId, metricName) {
-    const res = await client.getMetrics(runId, { metric: metricName, windowMin: 0 });
-    if (res?.error) throw new Error(res.error?.message || '指标数据源不可用');
-    const signal = (res?.signals || [])[0];
-    if (!signal) throw new Error(`查询服务未返回指标 ${metricName}`);
-    return signal.series || [];
+    const byMetric = await loadRunSnapshot(client, runId);
+    const series = byMetric.get(metricName);
+    if (!series) throw new Error(`查询服务未返回指标 ${metricName}`);
+    return series;
 }
 
 const labelKeyOf = (metric) => JSON.stringify(
