@@ -38,6 +38,132 @@ import org.a2aproject.sdk.transport.rest.handler.RestHandler;
 
 class MockAgentMappingTest {
     @Test
+    void earlyWebhookBindsAcceptedA2aTaskEvenForTasksInSameTrace() throws Exception {
+        var callbacks = new DiagnosisCallbacks();
+        var parent = io.opentelemetry.api.trace.Span.wrap(io.opentelemetry.api.trace.SpanContext.create(
+            "0123456789abcdef0123456789abcdef", "0123456789abcdef",
+            io.opentelemetry.api.trace.TraceFlags.getSampled(), io.opentelemetry.api.trace.TraceState.getDefault()));
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> first;
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> second;
+        var headers = new java.util.LinkedHashMap<String, String>();
+        try (var scope = io.opentelemetry.context.Context.root().with(parent).makeCurrent()) {
+            first = callbacks.expect("run", "task-a", java.time.Duration.ofSeconds(5), true);
+            second = callbacks.expect("run", "task-b", java.time.Duration.ofSeconds(5), true);
+            net.openan.observability.TraceContextPropagation.inject(headers, Map::put);
+        }
+        String bodyA = "{\"statusUpdate\":{\"taskId\":\"a2a-a\",\"contextId\":\"ctx-a\",\"status\":{\"state\":\"TASK_STATE_COMPLETED\"},\"metadata\":{\"demo.run_id\":\"run\",\"demo.psop_task_id\":\"task-a\"}}}";
+        String bodyB = bodyA.replace("task-a", "task-b").replace("a2a-a", "a2a-b").replace("ctx-a", "ctx-b");
+        String swappedRemoteIds = bodyA.replace("a2a-a", "a2a-b").replace("ctx-a", "ctx-b");
+        try (var server = HttpMockAgentServer.start("WAIMO Complaint Agent", null, 0, null, null, callbacks)) {
+            assertEquals(202, postWebhook(server.url(), swappedRemoteIds, headers));
+            assertEquals(202, postWebhook(server.url(), bodyA, headers));
+            assertFalse(first.isDone());
+            assertFalse(second.isDone());
+            callbacks.bindAccepted("run", "task-a", "a2a-a", "ctx-a");
+            assertEquals("a2a-a", first.get().a2aTaskId());
+            assertFalse(second.isDone());
+            callbacks.bindAccepted("run", "task-b", "a2a-b", "ctx-b");
+            assertEquals(404, postWebhook(server.url(), bodyB.replace("a2a-b", "a2a-a"), headers));
+            assertFalse(second.isDone());
+            assertEquals(202, postWebhook(server.url(), bodyB, headers));
+            assertEquals("a2a-b", second.get().a2aTaskId());
+            assertEquals(404, postWebhook(server.url(), bodyA, headers));
+        }
+    }
+    @Test
+    void webhookUsesTaskIdentityWhenTraceHeadersAreMissingOrMismatched() throws Exception {
+        var callbacks = new DiagnosisCallbacks();
+        var taskA = io.opentelemetry.api.trace.Span.wrap(io.opentelemetry.api.trace.SpanContext.create(
+            "0123456789abcdef0123456789abcdef", "0123456789abcdef",
+            io.opentelemetry.api.trace.TraceFlags.getSampled(), io.opentelemetry.api.trace.TraceState.getDefault()));
+        var taskB = io.opentelemetry.api.trace.Span.wrap(io.opentelemetry.api.trace.SpanContext.create(
+            "fedcba9876543210fedcba9876543210", "fedcba9876543210",
+            io.opentelemetry.api.trace.TraceFlags.getSampled(), io.opentelemetry.api.trace.TraceState.getDefault()));
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> pendingA;
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> pendingB;
+        var headersA = new java.util.LinkedHashMap<String, String>();
+        var headersB = new java.util.LinkedHashMap<String, String>();
+        try (var scope = io.opentelemetry.context.Context.root().with(taskA).makeCurrent()) {
+            pendingA = callbacks.expect("run-a", "task-a", java.time.Duration.ofSeconds(5), true);
+            net.openan.observability.TraceContextPropagation.inject(headersA, Map::put);
+        }
+        try (var scope = io.opentelemetry.context.Context.root().with(taskB).makeCurrent()) {
+            pendingB = callbacks.expect("run-b", "task-b", java.time.Duration.ofSeconds(5), true);
+            net.openan.observability.TraceContextPropagation.inject(headersB, Map::put);
+        }
+        String bodyA = "{\"statusUpdate\":{\"taskId\":\"a2a-a\",\"contextId\":\"ctx-a\",\"status\":{\"state\":\"TASK_STATE_COMPLETED\"},\"metadata\":{\"demo.run_id\":\"run-a\",\"demo.psop_task_id\":\"task-a\"}}}";
+        String bodyB = bodyA.replace("run-a", "run-b").replace("task-a", "task-b").replace("a2a-a", "a2a-b").replace("ctx-a", "ctx-b");
+        var observedA = new java.util.concurrent.atomic.AtomicReference<String>();
+        var observedB = new java.util.concurrent.atomic.AtomicReference<String>();
+        pendingA.thenAccept(value -> observedA.set(io.opentelemetry.api.trace.Span.current().getSpanContext().getTraceId()));
+        pendingB.thenAccept(value -> observedB.set(io.opentelemetry.api.trace.Span.current().getSpanContext().getTraceId()));
+        callbacks.bindAccepted("run-a", "task-a", "a2a-a", "ctx-a");
+        callbacks.bindAccepted("run-b", "task-b", "a2a-b", "ctx-b");
+        try (var server = HttpMockAgentServer.start("WAIMO Complaint Agent", null, 0, null, null, callbacks)) {
+            assertEquals(404, postWebhook(server.url(), bodyA.replace("a2a-a", "a2a-b"), headersB));
+            assertEquals(404, postWebhook(server.url(), bodyB.replace("a2a-b", "a2a-a"), headersA));
+            assertFalse(pendingA.isDone());
+            assertFalse(pendingB.isDone());
+            assertEquals(202, postWebhook(server.url(), bodyA, Map.of()));
+            assertEquals(202, postWebhook(server.url(), bodyB, headersA));
+            assertEquals(404, postWebhook(server.url(), bodyA, headersA));
+        }
+        assertEquals("a2a-a", pendingA.get().a2aTaskId());
+        assertEquals("a2a-b", pendingB.get().a2aTaskId());
+        assertEquals(taskA.getSpanContext().getTraceId(), observedA.get());
+        assertEquals(taskB.getSpanContext().getTraceId(), observedB.get());
+    }
+
+    private static int postWebhook(String base, String body, Map<String, String> headers) throws Exception {
+        var connection = (java.net.HttpURLConnection) java.net.URI.create(base + "/callbacks/diagnosis").toURL()
+                .openConnection(java.net.Proxy.NO_PROXY);
+        try {
+            connection.setConnectTimeout(2000);
+            connection.setReadTimeout(2000);
+            connection.setRequestMethod("POST");
+            connection.setDoOutput(true);
+            connection.setRequestProperty("Content-Type", "application/json");
+            headers.forEach(connection::setRequestProperty);
+            try (var out = connection.getOutputStream()) { out.write(body.getBytes(StandardCharsets.UTF_8)); }
+            return connection.getResponseCode();
+        } finally { connection.disconnect(); }
+    }
+    @Test
+    void webhookCompletionRestoresRegisteredTaskContextAndWorkerContext() throws Exception {
+        var callbacks = new DiagnosisCallbacks();
+        var parent = io.opentelemetry.api.trace.Span.wrap(io.opentelemetry.api.trace.SpanContext.create(
+            "0123456789abcdef0123456789abcdef", "0123456789abcdef",
+            io.opentelemetry.api.trace.TraceFlags.getSampled(), io.opentelemetry.api.trace.TraceState.getDefault()));
+        java.util.concurrent.CompletableFuture<DiagnosisCallbacks.Result> pending;
+        var observed = new java.util.concurrent.atomic.AtomicReference<String>();
+        try (var scope = io.opentelemetry.context.Context.root().with(parent).makeCurrent()) {
+            pending = callbacks.expect("run-a", "task-a", java.time.Duration.ofSeconds(5));
+            pending.thenAccept(result -> observed.set(io.opentelemetry.api.trace.Span.current().getSpanContext().getTraceId()));
+        }
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            assertFalse(callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-b", true)));
+            assertFalse(pending.isDone());
+            assertTrue(worker.submit(() -> callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-a", true))).get());
+            assertEquals(parent.getSpanContext().getTraceId(), observed.get());
+            assertFalse(worker.submit(() -> io.opentelemetry.api.trace.Span.current().getSpanContext().isValid()).get());
+            assertFalse(callbacks.receive(new DiagnosisCallbacks.Result("run-a", "task-a", true)));
+        } finally { worker.shutdownNow(); }
+    }
+    @Test
+    void unknownTaskNeverFallsBackToAnotherTasksTrace() {
+        var config = net.openan.observability.SdkConfig.builder().serviceName("task-isolation-test").enabled(false).build();
+        try (var sdk = net.openan.observability.ObservabilitySdk.start(config);
+             var fallback = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of());
+             var parent = sdk.observe().trace("SendMessage", net.openan.observability.SignalKind.CLIENT, Map.of())) {
+            var parents = new TraceParentRegistry(fallback);
+            parents.register("task-a", parent);
+            org.junit.jupiter.api.Assertions.assertSame(parent, parents.find("task-a"));
+            org.junit.jupiter.api.Assertions.assertNull(parents.find("task-b"));
+            org.junit.jupiter.api.Assertions.assertSame(fallback, parents.find(null));
+        }
+    }
+    @Test
     void interruptedStreamDoesNotReportSuccess() throws Exception {
         var config = net.openan.observability.SdkConfig.builder().serviceName("broken-stream-test").enabled(false).build();
         try (var sdk = net.openan.observability.ObservabilitySdk.start(config);

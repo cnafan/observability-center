@@ -56,15 +56,15 @@ OpenSearch 索引 `a2at-logs-v2` 中当前覆盖三类日志：
 
 日志中的 `traceId` 与 `spanId` 可直接用于跳转或调用 Jaeger Trace API；`attributes.run_id` 用于把单次 demo 运行报告和任务日志关联起来。
 
-四进程的同步 `SendMessage` 客户端和服务端 Span 包含 `gen_ai.agent.a2a.request` 和 `gen_ai.agent.a2a.response` 摘要。请求摘要只包含消息类型、角色和消息片段数量；响应摘要包含响应类型和可获得的任务状态，服务端另标明处理成功或失败。传输异常时客户端记录 `transport_error`。摘要不包含原始提示词、投诉内容、响应正文或异常消息；历史 Span 不会自动补齐这些属性。
+四进程的 A2A 客户端采集由 `ObservedClientTransport` 完成，Demo 的属性提取器补充 A2A-T 扩展和业务已知信息。请求对象会去除 `demo.*` 内部元数据后序列化，响应使用实际返回的 A2A 对象；SDK 会执行现有脱敏和长度限制，因此它们不保证包含超长消息的全部内容。传输异常使用低基数的 `error.type` 标记；历史 Span 不会自动补齐新属性。
 
 ## 异步及模拟模型信号
 
-抢通任务产生 `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}`，以及 `SendStreamingMessage`、`SendStreamingMessage-event` 和 `SendStreamingMessage-end` Span；事件及结束 Span 与调用 Span 通过 Link 关联。诊断结果经 Demo 配置的 webhook 发送 A2A `TaskStatusUpdateEvent`，发送侧产生带故事消息 #10 和业务标识的 `SendPushNotification` Span。方案和执行报告的 OMC 原始消息是本地 fixture；转发给 WAIMO 的 #14/#16 由恢复任务的 A2A 流以 `TaskArtifactUpdateEvent` 承载。
+抢通任务产生 `gen_ai_agent_a2a_streaming_duration_seconds_{bucket,count,sum}`，以及 `SendStreamingMessage`、`SendStreamingMessage-event` 和 `SendStreamingMessage-end` Span；事件及结束 Span 是各自 CLIENT 或 SERVER 调用 Span 的子节点。诊断结果经 Demo 配置的 webhook 发送 A2A `TaskStatusUpdateEvent`，发送侧产生带故事消息 #10 和业务标识的 `SendPushNotification` Span；接收侧的 `demo.webhook.received` 日志关联发送 Span。方案和执行报告的 OMC 原始消息是本地 fixture；转发给 WAIMO 的 #14/#16 由恢复任务的 A2A 流以 `TaskArtifactUpdateEvent` 承载。
 
 Token 指标 `gen_ai_client_inference_usage_input_tokens_total` 和 `gen_ai_client_inference_usage_output_tokens_total` 由四进程中的模拟模型调用产生。每次调用根据请求消息、JSON Schema 和响应文本估算用量：汉字按一个 token、其他字符按每四个字符约一个 token 计数。`gen_ai.provider.name=demo.mock` 和 `gen_ai.request.model=demo-static-model` 标识模拟来源。这是演示用的近似值，不代表实际模型分词或计费；指标按服务和时间窗口查询，不能视为单次 workflow 的精确用量。
 
-A2A Span 的 `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` 只记录可归属到该阶段的模拟调用：CLIENT 记录发出消息前为该消息生成提示词的累计估算，SERVER 记录收到消息后执行 Task-T 校验的累计估算。前者在 Span 创建前发生，通过 Demo 消息元数据关联到发送调用；后者在服务端 Span 生命周期内记录。两侧分别代表不同模型调用，不应视作同一笔用量的重复记录。并非所有调用都执行模型操作：例如抢通流复用已有提示词，CLIENT 侧没有新的提示词生成，因此不填 Token 值。`demo-static-model` 和 `demo.mock` 表示估算数据来源。
+A2A Span 的 `gen_ai.usage.input_tokens` / `gen_ai.usage.output_tokens` 只记录可归属且能够在 Span 生命周期内取得的模拟调用：CLIENT 可记录发出消息前为该消息生成提示词的累计估算；SERVER 可记录其仍处于活动状态时完成的 Task-T 校验。诊断任务以异步方式受理时，SERVER Span 可能在后台校验完成前结束，因此不能保证每个 SERVER Span 都包含该阶段用量；模型指标仍由实际模拟调用产生。两侧代表不同模型调用，不应视作同一笔用量的重复记录。并非所有调用都执行模型操作：例如抢通流复用已有提示词，CLIENT 侧没有新的提示词生成，因此不填 Token 值。`demo-static-model` 和 `demo.mock` 表示估算数据来源。
 
 诊断 webhook 的 `SendPushNotification` Span 除任务 ID、上下文 ID、事件类型和传输方式外，还记录实际发送方 Agent 名称、版本、操作名、脱敏后的状态更新 JSON 和 HTTP 响应状态摘要。状态更新携带模拟诊断结果及 Task-T 输出内容。未注册的推送配置、未产生的消息 ID 与模型用量不会编造。
 
