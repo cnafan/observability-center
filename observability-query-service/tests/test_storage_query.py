@@ -135,6 +135,41 @@ class StorageQueryTests(unittest.TestCase):
             with self.assertRaises(SourceUnavailable):
                 self.repo._prom_query_range("x", now, now, 15)
 
+    def test_summary_uses_workflow_ancestry_and_separates_token_sides(self):
+        def attr(key, value):
+            return {"key": key, "value": value}
+        spans = [
+            {"spanId": "root", "name": "workflow", "attributes": [
+                attr("gen_ai.agent.a2at.workflow.id", {"stringValue": "w"}),
+                attr("gen_ai.agent.a2at.workflow.automated", {"boolValue": True})]},
+            {"spanId": "s1", "parentSpanId": "root", "name": "step.a"},
+            {"spanId": "nested", "parentSpanId": "s1", "name": "workflow"},
+            {"spanId": "s2", "parentSpanId": "nested", "name": "step.b"},
+            {"spanId": "c", "parentSpanId": "s1", "name": "SendMessage", "kind": 3,
+             "attributes": [attr("gen_ai.usage.input_tokens", {"intValue": "10"})]},
+            {"spanId": "s", "parentSpanId": "c", "name": "SendMessage", "kind": 2,
+             "attributes": [attr("gen_ai.usage.input_tokens", {"intValue": "20"})]},
+            {"spanId": "e", "parentSpanId": "s", "name": "SendStreamingMessage-event", "kind": 2,
+             "attributes": [attr("gen_ai.usage.input_tokens", {"intValue": "99"})]},
+        ]
+        task = {"traceId": "abc", "workflowId": "w"}
+        with patch.object(self.repo, "trace", return_value={"resourceSpans": [{"scopeSpans": [{"spans": spans}]}]}):
+            self.repo.enrich_workflow_summary(task)
+        self.assertTrue(task["automated"])
+        self.assertEqual((task["stepCount"], task["totalStepCount"]), (1, 2))
+        self.assertEqual(task["tokens"]["client"]["input"], 10)
+        self.assertEqual(task["tokens"]["server"]["input"], 20)
+        self.assertIsNone(task["tokens"]["server"]["output"])
+        self.assertTrue(task["tokens"]["partial"])
+
+    def test_automation_rate_counts_unknown_in_denominator(self):
+        tasks = [{"status": "success", "durationMs": 1, "automated": value} for value in (True, False, None)]
+        result = WorkflowQueryService.aggregates(tasks)
+        self.assertEqual(result["automatedCount"], 1)
+        self.assertEqual(result["automationUnknownCount"], 1)
+        self.assertEqual(result["automationRate"], 1 / 3)
+        self.assertIsNone(WorkflowQueryService.aggregates([])["automationRate"])
+
 
 if __name__ == "__main__":
     unittest.main()

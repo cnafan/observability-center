@@ -47,8 +47,11 @@ class WorkflowQueryService:
             ]
 
         tasks = self.sort_workflows(tasks, query)
+        for task in tasks:
+            self.repository.enrich_workflow_summary(task)
         limit = min(max(int(query.get("limit", 20)), 1), 100)
         aggregates = self.aggregates(tasks)
+        summaries_partial = any(task.get("summaryStatus") != "ready" for task in tasks)
         facets = self.workflow_type_facets(tasks)
         cursor = query.get("cursor")
         if cursor:
@@ -66,7 +69,7 @@ class WorkflowQueryService:
                 "source": "demo-runtime",
                 "generatedAt": None,
             },
-            "partial": any(status != "ready" for status in statuses.values()),
+            "partial": any(status != "ready" for status in statuses.values()) or summaries_partial,
             "sourceStatus": self.source_status(statuses),
         }
 
@@ -81,6 +84,7 @@ class WorkflowQueryService:
         task = self.repository.find(identifier)
         if task is None:
             return None
+        self.repository.enrich_workflow_summary(task)
         statuses = self.repository.health()
         return {**self.summary(task), "psop": self.psop(task), "partial": not task.get("psop") or any(status != "ready" for status in statuses.values()),
                 "sourceStatus": self.source_status(statuses)}
@@ -110,7 +114,9 @@ class WorkflowQueryService:
 
     @staticmethod
     def summary(task):
-        return {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")}
+        result = {key: task[key] for key in ("runId", "workflowId", "workflowType", "name", "status", "startedAt", "durationMs", "spanCount", "traceId", "agents")}
+        result.update({key: task.get(key) for key in ("automated", "stepCount", "totalStepCount", "tokens", "summaryStatus")})
+        return result
 
     @staticmethod
     def psop(task):
@@ -121,7 +127,11 @@ class WorkflowQueryService:
     def aggregates(tasks):
         total = len(tasks)
         success = sum(task["status"] == "success" for task in tasks)
+        automated = sum(task.get("automated") is True for task in tasks)
+        unknown = sum(task.get("automated") is None for task in tasks)
         return {"total": total, "success": success, "error": total - success,
+                "automatedCount": automated, "automationUnknownCount": unknown,
+                "automationRate": automated / total if total else None,
                 "successRate": success / total if total else 0,
                 "avgDurationMs": round(sum(task["durationMs"] for task in tasks) / total) if total else 0}
 
