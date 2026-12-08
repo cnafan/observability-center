@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import {
     buildTask, buildListTask, buildSignals, buildCharts, buildListMeta, flattenSpans, buildSpanTreeFromFlat,
-    categorizeLog, inferMetricType, parsePoints, humanizeWorkflowType, workflowAutomated,
+    categorizeLog, inferMetricType, parsePoints, humanizeWorkflowType, workflowAutomated, sumListTokens,
 } from '../obs-adapter.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -54,6 +54,15 @@ const listedWithSteps = buildListTask({ runId: 'r9', workflowId: 'w9', workflowT
 check('buildListTask: stepCount and steps passed through from the list API', listedWithSteps.stepCount === 6 && listedWithSteps.steps.length === 2);
 const listedWithoutSteps = buildListTask({ runId: 'r8', workflowId: 'w8', workflowType: 'T', status: 'success' });
 check('buildListTask: no step data -> stepCount undefined', listedWithoutSteps.stepCount === undefined);
+
+/* ---------- list item: automated and tokenTotal from the list API ---------- */
+const listTokens = { client: { input: 30471, output: 448 }, server: { input: 39490, output: 488 }, scope: 'observed_trace_spans', partial: true };
+const listedFull = buildListTask({ runId: 'r7', workflowId: 'w7', workflowType: 'T', status: 'success', automated: true, tokens: listTokens });
+check('buildListTask: automated passed through from the list API', listedFull.automated === true);
+check('buildListTask: tokenTotal sums client and server input/output of tokens', listedFull.tokenTotal === 70897, String(listedFull.tokenTotal));
+check('sumListTokens: non-numeric members are ignored, missing side tolerated', sumListTokens({ client: { input: 10 }, server: { output: 2.5 }, partial: true }) === 12.5);
+check('sumListTokens: no numeric data -> undefined', sumListTokens({ client: {}, server: {}, scope: 'x' }) === undefined && sumListTokens(undefined) === undefined);
+check('buildListTask: automated null in API -> undefined (shown as not reported)', buildListTask({ runId: 'r6', automated: null }).automated === undefined);
 
 /* ---------- trace: hierarchy derived WITHOUT parentSpanId (two-level nesting) ---------- */
 const spans = flattenSpans(fx.trace.resourceSpans);

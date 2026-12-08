@@ -2,6 +2,7 @@ import React from 'react';
 import './index.css';
 import './i18n/menu-labels';
 import { useState } from 'react';
+import { t, useLocale } from './i18n';
 import { useCollabTasks } from './hooks/useCollabTasks';
 import { IconRefresh } from './ui/icons';
 import { BusinessObservationView } from './views/business-view';
@@ -11,6 +12,8 @@ import { ThirdPartyObservability } from './ui/third-party';
 
 export default function ObservationCenterPlugin() {
     const tasks = useCollabTasks();
+    // 顶部工具栏的文案跟随门户语言；useLocale 让语言切换时重新渲染
+    useLocale();
     // 用实际加载列表时走的数据源来判断，而不是配置的瞬时值：
     // 列表加载完成后 source 即确定，之后打开详情必须与列表同源，避免串到另一条路径。
     const usingApi = tasks.source === 'api';
@@ -42,24 +45,24 @@ export default function ObservationCenterPlugin() {
             <div className="obs-toolbar">
                 <div className="obs-toolbar-left">
                     <div className="obs-heading">
-                        <span className="obs-title">观测中心</span>
-                        <span className="obs-subtitle">Collaboration Task Traces · Observation Center</span>
+                        <span className="obs-title">{t('toolbar.title')}</span>
+                        <span className="obs-subtitle">{t('toolbar.subtitle')}</span>
                     </div>
                 </div>
                 <div className="obs-toolbar-actions">
                     <span
                         className={`obs-source-badge ${usingApi ? 'obs-source-badge-api' : ''} ${usingApi && tasks.error ? 'obs-source-badge-err' : ''}`}
                         title={usingApi
-                            ? (tasks.error ? `查询服务连接失败：${tasks.error}` : '数据来自 Observability Workflow Query Service（实时查询）')
-                            : '内置模拟数据（SDK 存储形态）'}
+                            ? (tasks.error ? t('toolbar.source.queryFailedTitle', { error: tasks.error }) : t('toolbar.source.queryTitle'))
+                            : t('toolbar.source.mockTitle')}
                     >
-                        {!sourceLabel ? '正在连接数据源…'
-                            : usingApi ? (tasks.error ? '查询服务 · 连接失败' : '查询服务 · 实时')
-                            : '模拟数据 · SDK 存储形态'}
+                        {!sourceLabel ? t('toolbar.source.connecting')
+                            : usingApi ? (tasks.error ? t('toolbar.source.queryFailed') : t('toolbar.source.queryLive'))
+                            : t('toolbar.source.mock')}
                     </span>
-                    <button type="button" className="obs-btn" onClick={tasks.reload} title="重新拉取协作任务数据">
+                    <button type="button" className="obs-btn" onClick={tasks.reload} title={t('toolbar.refreshTitle')}>
                         <IconRefresh />
-                        <span>刷新数据</span>
+                        <span>{t('toolbar.refresh')}</span>
                     </button>
                 </div>
             </div>

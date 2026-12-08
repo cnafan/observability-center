@@ -1,6 +1,6 @@
 ﻿import React from 'react';
 import { useState } from 'react';
-import { AGENT_LABELS } from '../lib/constants';
+import { agentLabel, t } from '../i18n';
 import { fmtMs } from '../lib/format';
 import { buildSpanTree } from '../lib/span';
 import { TOKEN_ATTR_INPUT, TOKEN_ATTR_OUTPUT, hasTokenUsage, getTokenTotal, isTokenCardKey } from '../lib/token-attrs';
@@ -24,24 +24,24 @@ export function SpanTree({ task, onSelectSpan, sel }) {
         <div className="obs-chips obs-trace-stats">
             <div className="obs-chip">
                 <span className="obs-chip-value">{spans.length}</span>
-                <span className="obs-chip-label">Span 总数</span>
+                <span className="obs-chip-label">{t('rs.trace.spanTotal')}</span>
             </div>
             <div className="obs-chip">
                 <span className="obs-chip-value" style={errCount > 0 ? { color: '#dc2626' } : undefined}>{errCount}</span>
-                <span className="obs-chip-label">错误 Span</span>
+                <span className="obs-chip-label">{t('rs.trace.errorSpans')}</span>
             </div>
             <div className="obs-chip">
                 <span className="obs-chip-value">{svcCount}</span>
-                <span className="obs-chip-label">协作智能体</span>
+                <span className="obs-chip-label">{t('rs.trace.agents')}</span>
             </div>
             {parentSpans.length > 0 && (
                 <button
                     type="button"
                     className="obs-btn obs-trace-logtoggle"
                     onClick={toggleAllTree}
-                    title={allTreeOpen ? '一键收起全部父子层级' : '一键展开全部父子层级'}
+                    title={allTreeOpen ? t('rs.trace.collapseAllTitle') : t('rs.trace.expandAllTitle')}
                 >
-                    {allTreeOpen ? '全部收起树' : '全部展开树'}
+                    {allTreeOpen ? t('rs.trace.collapseAll') : t('rs.trace.expandAll')}
                 </button>
             )}
         </div>
@@ -66,7 +66,7 @@ export function SpanTree({ task, onSelectSpan, sel }) {
                     onClick={(e) => { e.stopPropagation(); onSelectSpan?.(s); }}
                     role="button"
                     tabIndex={0}
-                    title="点击行在右侧查看该 Span 的属性"
+                    title={t('rs.trace.rowTitle')}
                     onKeyDown={(e) => { if (e.key === 'Enter') { e.stopPropagation(); onSelectSpan?.(s); } }}
                 >
                 <div className="obs-tree-row-inner">
@@ -76,15 +76,15 @@ export function SpanTree({ task, onSelectSpan, sel }) {
                                 type="button"
                                 className="obs-btn obs-tree-treetoggle"
                                 onClick={(e) => { e.stopPropagation(); setTreeOpen((v) => ({ ...v, [s.spanID]: !kidsOpen })); }}
-                                title={kidsOpen ? '收起子层级' : `展开子层级（${kids.length}）`}
-                                aria-label={kidsOpen ? '收起子层级' : '展开子层级'}
+                                title={kidsOpen ? t('rs.trace.collapseChildren') : t('rs.trace.expandChildren', { n: kids.length })}
+                                aria-label={kidsOpen ? t('rs.trace.collapseChildren') : t('rs.trace.expandChildrenShort')}
                             >
                                 {kidsOpen ? '▾' : '▸'} {kids.length}
                             </button>
                         )}
                         <KindBadge kind={s.kind} />
                         <span className="obs-tree-op">{s.operationName}</span>
-                        <span className="obs-wf-service">{AGENT_LABELS[s.service] || s.service}</span>
+                        <span className="obs-wf-service">{agentLabel(s.service)}</span>
                         {hasTokens && (
                             <span className="obs-pill obs-pill-token" title={`Input: ${tokenInput ?? '—'} / Output: ${tokenOutput ?? '—'}`}>
                                 Token {(tokenInput != null || tokenOutput != null) ? tokenTotal : '—'}
@@ -110,9 +110,9 @@ export function SpanTree({ task, onSelectSpan, sel }) {
                                 type="button"
                                 className="obs-btn obs-tree-logbtn"
                                 onClick={(e) => { e.stopPropagation(); onSelectSpan(s); }}
-                                title="在右侧属性查看器中显示该 Span 的属性"
+                                title={t('rs.trace.attrsTitle')}
                             >
-                                属性 {displayTagCount}
+                                {t('rs.trace.attrsButton', { n: displayTagCount })}
                             </button>
                         )}
                     </div>
@@ -131,7 +131,7 @@ export function SpanTree({ task, onSelectSpan, sel }) {
         return (
             <>
                 {statsBar}
-                <span className="obs-sig-none">本任务无 Span 数据</span>
+                <span className="obs-sig-none">{t('rs.trace.noSpans')}</span>
             </>
         );
     }

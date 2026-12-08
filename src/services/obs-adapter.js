@@ -12,6 +12,7 @@
  *   - charts 为 null，图表数据由 series 在前端生成。
  */
 import { attrsToObject } from './obs-api.js';
+import { t } from '../i18n/index.js';
 
 /* ---------------------------------- 基础工具 ---------------------------------- */
 
@@ -549,6 +550,22 @@ function extractTokens(signals) {
     return out;
 }
 
+/**
+ * 列表接口 tokens 字段求和：{ client: { input, output }, server: { input, output }, scope, partial }
+ * 里所有数字相加（client 与 server 两侧的输入、输出）；没有任何数值时返回 undefined。
+ */
+export function sumListTokens(tokens) {
+    if (!tokens || typeof tokens !== 'object') return undefined;
+    const values = [];
+    for (const side of ['client', 'server']) {
+        for (const kind of ['input', 'output']) {
+            const v = tokens[side]?.[kind];
+            if (typeof v === 'number' && Number.isFinite(v)) values.push(v);
+        }
+    }
+    return values.length ? values.reduce((a, v) => a + v, 0) : undefined;
+}
+
 /** 列表页用：把列表项映射为行摘要（不拉详情，保证列表快速）。 */
 export function buildListTask(it) {
     return {
@@ -566,6 +583,8 @@ export function buildListTask(it) {
         agents: Array.isArray(it.agents) ? it.agents : [],   // v2 列表接口已返回（报告 history 的执行 Agent 去重）
         stepCount: typeof it.stepCount === 'number' ? it.stepCount : undefined,   // 本次执行实际执行的步骤数（来自运行报告）
         steps: Array.isArray(it.steps) ? it.steps : undefined,
+        automated: typeof it.automated === 'boolean' ? it.automated : undefined,   // 执行级自动化标记；接口未返回时为 undefined
+        tokenTotal: sumListTokens(it.tokens),                                     // tokens 字段里所有数值之和；没有数据时为 undefined
         _summary: true,
     };
 }
@@ -643,13 +662,13 @@ export function breakdownFromShards(base, labelKey, signals) {
     if (!base || !labelKey || !signals) return [];
     const groups = new Map();
     for (const s of shardEntries(signals, base, '_sum')) {
-        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? t('rs.m.otherLabel');
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.sum += lastSampleValue(s) || 0;
         groups.set(k, g);
     }
     for (const s of shardEntries(signals, base, '_count')) {
-        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? '(其他)';
+        const k = labelValueOf(s.samples?.[0]?.attributes, labelKey) ?? t('rs.m.otherLabel');
         const g = groups.get(k) || { sum: 0, count: 0 };
         g.count += lastSampleValue(s) || 0;
         groups.set(k, g);

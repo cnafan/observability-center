@@ -1,20 +1,15 @@
 import React from 'react';
 import { useState } from 'react';
-import { LOG_DIM_NOTES, LOG_DIM_ORDER, LOG_DIM_TABS } from '../lib/constants';
+import { LOG_DIM_ORDER } from '../lib/constants';
 import { AttrChip, DimensionBlock } from './common';
+import { dimLabel, logDimNote, t } from '../i18n';
 import { AttrInspector } from '../ui/inspector';
 import { LogList } from '../ui/logs';
-
-// log 页页签顺序：协作工作流第一、A2A-T 消息第二、Agent 第三、原生日志第四（仅 Log 页含 native）
-const ORDERED_TABS = LOG_DIM_ORDER
-    .map((key) => LOG_DIM_TABS.find((t) => t.key === key))
-    .filter(Boolean);
 
 export function LogTab({ task, focus = null, onClearFocus = null }) {
     const [sel, setSel] = useState(null);
     const selLog = (l) => setSel({
         kind: 'log',
-        title: '日志属性',
         id: l.spanID || l.name,
         attrs: l.attributes || {},
         logRef: l,
@@ -22,38 +17,38 @@ export function LogTab({ task, focus = null, onClearFocus = null }) {
     // 从 Trace 的 span 详情跳转过来时：按 spanID 筛选，三个维度区块只展示该 Span 的日志
     const spanFilter = focus?.spanID || null;
     const logs = spanFilter ? (task.logs || []).filter((l) => l.spanID === spanFilter) : task.logs;
-    const emptyText = spanFilter ? '该 Span 无此类日志' : '本任务无该类日志';
+    const emptyText = spanFilter ? t('rs.log.noLogsForSpan') : t('rs.log.noLogs');
     return (
         <div className="obs-split">
             <div className="obs-split-left">
                 {spanFilter && (
                     <div className="obs-attr-row obs-attr-row-note">
-                        <span className="obs-attr-row-label">筛选：</span>
+                        <span className="obs-attr-row-label">{t('rs.log.filter')}</span>
                         <AttrChip k="spanID" v={spanFilter} />
-                        <AttrChip k="日志数" v={`${(logs || []).length} 条`} />
+                        <AttrChip k={t('rs.log.logCount')} v={t('rs.log.logCountValue', { n: (logs || []).length })} />
                         {onClearFocus && (
                             <button
                                 type="button"
                                 className="obs-btn"
                                 onClick={onClearFocus}
-                                title="清除 spanID 筛选，展示该任务的全部日志"
+                                title={t('rs.log.clearFilterTitle')}
                             >
-                                清除筛选
+                                {t('rs.log.clearFilter')}
                             </button>
                         )}
                     </div>
                 )}
-                {ORDERED_TABS.map((t) => (
-                    <DimensionBlock key={t.key} label={t.label} note={LOG_DIM_NOTES[t.key]}>
+                {LOG_DIM_ORDER.map((key) => (
+                    <DimensionBlock key={key} label={dimLabel(key)} note={logDimNote(key)}>
                         <div className="obs-panel">
                             <div className="obs-prom-panel-head">
                                 <div className="obs-prom-panel-title">
-                                    <span className="obs-prom-panel-sub">索引 a2at-logs-v2 · Data Prepper → OpenSearch</span>
+                                    <span className="obs-prom-panel-sub">{t('rs.log.indexNote')}</span>
                                 </div>
                             </div>
                             <LogList
                                 logs={logs}
-                                category={t.key}
+                                category={key}
                                 onSelect={selLog}
                                 sel={sel}
                                 emptyText={emptyText}

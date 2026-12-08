@@ -1,22 +1,22 @@
 import React, { useMemo, useState } from 'react';
-import { TASK_TYPE_LABELS } from '../lib/constants';
+import { taskTypeLabel, t, useLocale, workflowTitle } from '../i18n';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { explainNetworkError, summarizeNetworkError } from '../lib/net-error';
 import { BizKpi, StatusPill } from '../ui/common';
 import { IconRefresh } from '../ui/icons';
 import { useResizableColumns } from '../hooks/useResizableColumns';
 
-/** 执行列表的列：表头与数据行共用，顺序即渲染顺序。 */
+/** 执行列表的列：表头与数据行共用，顺序即渲染顺序。文案键见 i18n/zh.js、i18n/en.js。 */
 const COLUMNS = [
-    { key: 'task', label: '工作流名称', track: 'minmax(220px, 1.2fr)' },
-    { key: 'type', label: '类型', track: 'max-content' },
-    { key: 'status', label: '状态', track: 'max-content' },
-    { key: 'time', label: '开始时间', track: 'max-content' },
-    { key: 'duration', label: '耗时', track: 'max-content' },
-    { key: 'steps', label: '步骤数', track: 'max-content' },
-    { key: 'automated', label: '自动化', track: 'max-content' },
-    { key: 'token', label: 'token', track: 'max-content' },
-    { key: 'actions', label: '操作', track: 'max-content' },
+    { key: 'task', labelKey: 'ov.col.workflow', track: 'minmax(220px, 1.2fr)' },
+    { key: 'type', labelKey: 'ov.col.type', track: 'max-content' },
+    { key: 'status', labelKey: 'ov.col.status', track: 'max-content' },
+    { key: 'time', labelKey: 'ov.col.startedAt', track: 'max-content' },
+    { key: 'duration', labelKey: 'ov.col.duration', track: 'max-content' },
+    { key: 'steps', labelKey: 'ov.col.steps', track: 'max-content' },
+    { key: 'automated', labelKey: 'ov.col.automation', track: 'max-content' },
+    { key: 'token', labelKey: 'ov.col.token', track: 'max-content' },
+    { key: 'actions', labelKey: 'ov.col.actions', track: 'max-content' },
 ];
 const COLUMN_KEYS = COLUMNS.map((column) => column.key);
 const COLUMN_STORAGE_KEY = 'openan.observation-center.task-list.columns';
@@ -28,11 +28,11 @@ function buildGridTemplate(widths) {
 function fmtInt(n) { return Math.round(n).toLocaleString('zh-CN'); }
 
 const PERIOD_TYPES = [
-    { key: 'day', label: '日' },
-    { key: 'week', label: '周' },
-    { key: 'month', label: '月' },
-    { key: 'quarter', label: '季' },
-    { key: 'year', label: '年' },
+    { key: 'day', labelKey: 'ov.period.day' },
+    { key: 'week', labelKey: 'ov.period.week' },
+    { key: 'month', labelKey: 'ov.period.month' },
+    { key: 'quarter', labelKey: 'ov.period.quarter' },
+    { key: 'year', labelKey: 'ov.period.year' },
 ];
 /** 周期下拉框至少展示的周期数（含当前周期）。 */
 const MIN_PERIODS = 4;
@@ -72,32 +72,37 @@ function periodEnd(type, date) {
 function fmtDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 
 /** 趋势图 X 轴两端的刻度文字，随周期类型变化。 */
-function xAxisLabels(type, period) {
+function xAxisLabels(type, period, tFn) {
     const md = (d) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
     const last = new Date(period.end.getTime() - 1);
     if (type === 'day') return ['00:00', '23:00'];
-    if (type === 'week') return ['周一', '周日'];
+    if (type === 'week') return [tFn('ov.axis.weekStart'), tFn('ov.axis.weekEnd')];
     if (type === 'month' || type === 'quarter') return [md(period.start), md(last)];
-    if (type === 'year') return ['1月', '12月'];
+    if (type === 'year') return [tFn('ov.axis.yearStart'), tFn('ov.axis.yearEnd')];
     return ['', ''];
 }
 
-function periodMeta(type, date) {
+/** 周期的时间范围与进度文案；tFn 为翻译函数，文案随当前语言变化。 */
+function periodMeta(type, date, tFn) {
     const now = new Date();
     const start = periodStart(type, date);
     const end = periodEnd(type, date);
     const done = now >= end;
-    const range = done ? `${fmtDate(start)} ~ ${fmtDate(new Date(end - 86400000))}` : `${fmtDate(start)} ~ 至今`;
+    const range = done ? `${fmtDate(start)} ~ ${fmtDate(new Date(end - 86400000))}` : `${fmtDate(start)} ~ ${tFn('ov.rangeSoFar')}`;
     let progress = '';
     if (!done) {
         const total = end - start;
         const elapsed = now - start;
         const pct = Math.max(0, Math.min(1, elapsed / total));
-        if (type === 'day') { const hours = Math.floor(pct * 24); progress = `进行中 · 已过 ${hours} / 24 小时`; }
-        else if (type === 'week') { const days = Math.floor(pct * 7); progress = `进行中 · 已过 ${days} / 7 天`; }
-        else if (type === 'month') { const days = Math.floor(pct * 30); progress = `进行中 · 已过 ${days} / 30 天`; }
-        else if (type === 'quarter') { const months = Math.floor(pct * 3); progress = `进行中 · 已过 ${months} / 3 月`; }
-        else if (type === 'year') { const months = Math.floor(pct * 12); progress = `进行中 · 已过 ${months} / 12 月`; }
+        const plans = {
+            day: [Math.floor(pct * 24), 24, 'ov.unit.hours'],
+            week: [Math.floor(pct * 7), 7, 'ov.unit.days'],
+            month: [Math.floor(pct * 30), 30, 'ov.unit.days'],
+            quarter: [Math.floor(pct * 3), 3, 'ov.unit.months'],
+            year: [Math.floor(pct * 12), 12, 'ov.unit.months'],
+        };
+        const plan = plans[type];
+        if (plan) progress = tFn('ov.progress', { elapsed: plan[0], total: plan[1], unit: tFn(plan[2]) });
     }
     return { start, end, done, range, progress };
 }
@@ -111,7 +116,8 @@ function keyToDate(key, type) {
     return new Date();
 }
 
-function buildPeriods(allTasks, type) {
+/** 周期下拉框的选项。其中包含文案（range / progress），所以语言变化时需要重新计算。 */
+function buildPeriods(allTasks, type, tFn) {
     const set = new Set();
     const nowKey = periodKeyOf(type, new Date());
     set.add(nowKey);
@@ -128,7 +134,7 @@ function buildPeriods(allTasks, type) {
         cursor = prevKey;
     }
     const keys = [...set].sort().reverse();
-    const nowMeta = periodMeta(type, new Date());
+    const nowMeta = periodMeta(type, new Date(), tFn);
     return keys.map((key) => {
         const isCurrent = key === nowKey;
         const s = isCurrent ? nowMeta.start : periodStart(type, keyToDate(key, type));
@@ -164,11 +170,15 @@ function computeMetrics(tasks) {
     const okCount = tasks.filter((t) => t.status !== 'error').length;
     const errCount = total - okCount;
     const successRate = total ? (okCount / total) * 100 : 0;
-    const automated = tasks.filter((t) => t.automated !== false).length;
+    // 自动化率：只有明确标记为全自动（automated === true）的执行才算自动化；
+    // 「未上报」的执行按未自动化计（与《业务指标视图.md》一致：未传该标记的执行按未自动化计）
+    const automated = tasks.filter((t) => t.automated === true).length;
     const automationRate = total ? (automated / total) * 100 : 0;
     const durs = tasks.map((t) => t.durationMs || 0).sort((a, b) => a - b);
     const p95 = durs.length ? durs[Math.min(durs.length - 1, Math.floor(durs.length * 0.95))] : 0;
-    const tokenTotal = tasks.reduce((a, t) => a + (t.tokens || []).reduce((s, x) => s + x.tokens, 0), 0);
+    // 每工作流 token 成本 = 当前周期内所有工作流的 token 总和 ÷ 工作流数（与文档口径一致：分子为全部 token，分母为执行次数）。
+    // 单次执行的 token：查询服务返回的 tokenTotal（tokens 字段求和）；模拟数据用自带的 tokens 数组求和；没有数据的按 0 计
+    const tokenTotal = tasks.reduce((a, t) => a + (typeof t.tokenTotal === 'number' ? t.tokenTotal : (t.tokens || []).reduce((s, x) => s + x.tokens, 0)), 0);
     const perWfToken = total ? tokenTotal / total : 0;
     return { total, successRate, automationRate, p95, perWfToken };
 }
@@ -198,7 +208,7 @@ function LineChart({ cur, prev, fmtY, threshold }) {
                     </g>
                 );
             })}
-            {empty && <text x={w / 2} y={h / 2} textAnchor="middle" fontSize="12" fillOpacity="0.5">无数据</text>}
+            {empty && <text x={w / 2} y={h / 2} textAnchor="middle" fontSize="12" fillOpacity="0.5">{t('ov.noData')}</text>}
             {!empty && threshold != null && (
                 <>
                     <line x1="8" x2={w - 8} y1={y(threshold)} y2={y(threshold)} stroke="#d97706" strokeDasharray="4 3" />
@@ -236,7 +246,7 @@ function DeltaPill({ cur, prev, unit, good, showPrev = true, prevFmt = (v) => fm
         return (
             <>
                 <span className="obs-pill obs-pill-neutral">— —</span>
-                {showPrev && <span className="obs-list-hint">上期 {prevFmt(0)}</span>}
+                {showPrev && <span className="obs-list-hint">{t('ov.prevValue', { value: prevFmt(0) })}</span>}
             </>
         );
     }
@@ -256,7 +266,7 @@ function DeltaPill({ cur, prev, unit, good, showPrev = true, prevFmt = (v) => fm
     return (
         <>
             <span className={`obs-pill obs-pill-${quality}`}>{arrow} {text}</span>
-            {showPrev && <span className="obs-list-hint">上期 {prevFmt(prev)}</span>}
+            {showPrev && <span className="obs-list-hint">{t('ov.prevValue', { value: prevFmt(prev) })}</span>}
         </>
     );
 }
@@ -272,8 +282,10 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
     const gridTemplate = useMemo(() => buildGridTemplate(widths), [widths]);
     const hasCustomWidths = Object.keys(widths).length > 0;
     const allTasks = (dataset?.tasks || []).slice();
+    // 订阅语言变化：门户切换语言时整页重新渲染
+    const locale = useLocale();
 
-    const periods = useMemo(() => buildPeriods(allTasks, periodType), [allTasks, periodType]);
+    const periods = useMemo(() => buildPeriods(allTasks, periodType, t), [allTasks, periodType, locale]);
     const currentPeriod = periods.find((p) => p.key === periodKey) || periods[0] || { key: '', label: '' };
 
     const tasks = useMemo(() => allTasks.filter((t) => inPeriod(t, periodType, currentPeriod.key)), [allTasks, periodType, currentPeriod]);
@@ -286,8 +298,10 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
 
     const trendTasks = useMemo(() => typeFilter === 'all' ? tasks : tasks.filter((t) => t.taskType === typeFilter), [tasks, typeFilter]);
     const prevTrendTasks = useMemo(() => typeFilter === 'all' ? prevTasks : prevTasks.filter((t) => t.taskType === typeFilter), [prevTasks, typeFilter]);
-    const [xLeft, xRight] = xAxisLabels(periodType, currentPeriod);
+    const [xLeft, xRight] = xAxisLabels(periodType, currentPeriod, t);
+    const selectedTypeName = typeFilter === 'all' ? t('common.allTypes') : taskTypeLabel(typeFilter);
 
+    // 类型名称是翻译后的文案，所以语言（locale）变化时要重新计算
     const taskTypes = useMemo(() => {
         const curMap = {};
         const prevMap = {};
@@ -303,11 +317,11 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
         }
         return Object.entries(curMap).map(([tt, list]) => ({
             key: tt,
-            name: TASK_TYPE_LABELS[tt] || tt,
+            name: taskTypeLabel(tt),
             ...computeMetrics(list),
             prev: computeMetrics(prevMap[tt] || []),
         })).sort((a, b) => b.total - a.total);
-    }, [tasks, prevTasks]);
+    }, [tasks, prevTasks, locale]);
 
     const total = cur.total;
 
@@ -325,18 +339,18 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
     return (
         <div className="obs-body">
             {loading && !dataset && (
-                <div className="obs-list-empty"><div className="obs-spinner" /><p>正在加载协作任务轨迹…</p></div>
+                <div className="obs-list-empty"><div className="obs-spinner" /><p>{t('ov.loading')}</p></div>
             )}
             {error && !dataset && (
                 <div className="obs-list-empty">
-                    <p className="obs-error-title">协作任务数据加载失败</p>
+                    <p className="obs-error-title">{t('ov.loadFailed')}</p>
                     <p className="obs-panel-note">{summarizeNetworkError(error)}</p>
                     {explainNetworkError(error).length > 0 && (
                         <ul className="obs-detail-hint">
                             {explainNetworkError(error).map((h, i) => <li key={i}>{h}</li>)}
                         </ul>
                     )}
-                    <button type="button" className="obs-btn obs-btn-primary" onClick={onReload}><IconRefresh /><span>重试</span></button>
+                    <button type="button" className="obs-btn obs-btn-primary" onClick={onReload}><IconRefresh /><span>{t('ov.retry')}</span></button>
                 </div>
             )}
             {dataset && (
@@ -344,47 +358,47 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                 <div className="obs-list-tools">
                     <div className="obs-filter">
                         {PERIOD_TYPES.map((pt) => (
-                            <button key={pt.key} type="button" className={`obs-filter-btn ${periodType === pt.key ? 'obs-filter-btn-active' : ''}`} onClick={() => { setPeriodType(pt.key); const ps = buildPeriods(allTasks, pt.key); setPeriodKey(ps[0]?.key || ''); }}>{pt.label}</button>
+                            <button key={pt.key} type="button" className={`obs-filter-btn ${periodType === pt.key ? 'obs-filter-btn-active' : ''}`} onClick={() => { setPeriodType(pt.key); const ps = buildPeriods(allTasks, pt.key, t); setPeriodKey(ps[0]?.key || ''); }}>{t(pt.labelKey)}</button>
                         ))}
                     </div>
                     <select className="obs-select" value={periodKey} onChange={(e) => setPeriodKey(e.target.value)}>
-                        {periods.map((p) => <option key={p.key} value={p.key}>{p.label}{p.done ? '' : '（进行中）'}</option>)}
+                        {periods.map((p) => <option key={p.key} value={p.key}>{p.label}{p.done ? '' : t('ov.periodInProgress')}</option>)}
                     </select>
                     <div className="obs-list-tools" style={{ margin: 0, gap: '8px' }}>
                         <span className="obs-task-meta">{currentPeriod.range || ''}</span>
                         {currentPeriod.done
-                            ? <span className="obs-status-text obs-status-ready">已完成</span>
+                            ? <span className="obs-status-text obs-status-ready">{t('ov.periodDone')}</span>
                             : <>
                                 <span className="obs-status-text obs-status-loading">{currentPeriod.progress}</span>
-                                <span className="obs-list-hint">环比为上期同期</span>
+                                <span className="obs-list-hint">{t('ov.compareHint')}</span>
                               </>}
                     </div>
                 </div>
                 <div className="obs-biz-kpis">
-                    <BizKpi label="工作流执行次数" value={fmtInt(cur.total)} sub={<DeltaPill cur={cur.total} prev={prev.total} good="neutral" />} />
-                    <BizKpi label="业务成功率" value={`${cur.successRate.toFixed(1)}%`} sub={<DeltaPill cur={cur.successRate} prev={prev.successRate} unit="pp" good="up" prevFmt={(v) => `${v.toFixed(1)}%`} />} />
-                    <BizKpi label="自动化率" value={`${cur.automationRate.toFixed(1)}%`} sub={<DeltaPill cur={cur.automationRate} prev={prev.automationRate} unit="pp" good="up" prevFmt={(v) => `${v.toFixed(1)}%`} />} />
-                    <BizKpi label="E2E 时长 p95" value={fmtMs(cur.p95)} sub={<DeltaPill cur={cur.p95} prev={prev.p95} unit="pct" good="down" prevFmt={(v) => fmtMs(Math.round(v))} />} />
-                    <BizKpi label="每工作流 token 成本" value={fmtInt(cur.perWfToken)} sub={<DeltaPill cur={cur.perWfToken} prev={prev.perWfToken} unit="pct" good="down" />} />
+                    <BizKpi label={t('ov.kpi.executions')} value={fmtInt(cur.total)} sub={<DeltaPill cur={cur.total} prev={prev.total} good="neutral" />} />
+                    <BizKpi label={t('ov.kpi.successRate')} value={`${cur.successRate.toFixed(1)}%`} sub={<DeltaPill cur={cur.successRate} prev={prev.successRate} unit="pp" good="up" prevFmt={(v) => `${v.toFixed(1)}%`} />} />
+                    <BizKpi label={t('ov.kpi.automationRate')} value={`${cur.automationRate.toFixed(1)}%`} sub={<DeltaPill cur={cur.automationRate} prev={prev.automationRate} unit="pp" good="up" prevFmt={(v) => `${v.toFixed(1)}%`} />} />
+                    <BizKpi label={t('ov.kpi.e2eP95')} value={fmtMs(cur.p95)} sub={<DeltaPill cur={cur.p95} prev={prev.p95} unit="pct" good="down" prevFmt={(v) => fmtMs(Math.round(v))} />} />
+                    <BizKpi label={t('ov.kpi.tokenCost')} value={fmtInt(cur.perWfToken)} sub={<DeltaPill cur={cur.perWfToken} prev={prev.perWfToken} unit="pct" good="down" />} />
                 </div>
 
                 <div className="obs-biz-grid obs-type-trend">
                     <div className="obs-type-col">
                     <div className="obs-panel obs-type-panel">
-                        <div className="obs-panel-title"><h3>按工作流类型</h3><span className="obs-panel-note" style={{ margin: 0 }}>成功率 / 自动化率变化为百分点，E2E / token 为相对百分比</span></div>
+                        <div className="obs-panel-title"><h3>{t('ov.typeTable.title')}</h3><span className="obs-panel-note" style={{ margin: 0 }}>{t('ov.typeTable.note')}</span></div>
                         <div className="obs-type-scroll">
                         <table className="obs-biz-table obs-type-table">
                             <thead><tr>
-                                <th>工作流类型</th>
-                                <th className="num">执行次数</th>
-                                <th className="num">成功率</th>
-                                <th className="num">自动化率</th>
-                                <th className="num">E2E p95</th>
-                                <th className="num">token 成本</th>
+                                <th>{t('ov.typeTable.type')}</th>
+                                <th className="num">{t('ov.typeTable.executions')}</th>
+                                <th className="num">{t('ov.typeTable.successRate')}</th>
+                                <th className="num">{t('ov.typeTable.automationRate')}</th>
+                                <th className="num">{t('ov.typeTable.e2e')}</th>
+                                <th className="num">{t('ov.typeTable.tokenCost')}</th>
                             </tr></thead>
                             <tbody>
                                 <tr className={`selectable ${typeFilter === 'all' ? 'selected' : ''}`} onClick={() => setTypeFilter('all')}>
-                                    <td><div className="obs-cell-main">全部类型</div></td>
+                                    <td><div className="obs-cell-main">{t('common.allTypes')}</div></td>
                                     <td className="num"><div className="obs-cell-main">{fmtInt(cur.total)}</div><DeltaPill cur={cur.total} prev={prev.total} good="neutral" showPrev={false} /></td>
                                     <td className="num"><div className="obs-cell-main" style={{ color: cur.successRate === 100 ? '#16a34a' : (cur.total && cur.successRate < 100 ? '#dc2626' : '') }}>{cur.successRate.toFixed(1)}%</div><DeltaPill cur={cur.successRate} prev={prev.successRate} unit="pp" good="up" showPrev={false} /></td>
                                     <td className="num"><div className="obs-cell-main">{cur.automationRate.toFixed(1)}%</div><DeltaPill cur={cur.automationRate} prev={prev.automationRate} unit="pp" good="up" showPrev={false} /></td>
@@ -407,19 +421,19 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                             </tbody>
                         </table>
                         </div>
-                        <div className="obs-panel-note">点击行按类型筛选下方执行列表。</div>
+                        <div className="obs-panel-note">{t('ov.typeTable.hint')}</div>
                     </div>
                     </div>
 
                     <div className="obs-panel">
-                        <div className="obs-panel-title"><h3>{typeFilter === 'all' ? '全部类型' : (TASK_TYPE_LABELS[typeFilter] || typeFilter)} · 期内趋势</h3></div>
+                        <div className="obs-panel-title"><h3>{t('ov.trend.title', { type: selectedTypeName })}</h3></div>
                         <div className="obs-chart-grid obs-chart-grid-2">
                             {[
-                                ['successRate', '业务成功率', (v) => `${v.toFixed(1)}`, SLO],
-                                ['automationRate', '自动化率', (v) => `${v.toFixed(1)}`, null],
-                                ['p95', 'E2E 时长 p95', (v) => `${Math.round(v)}`, null],
-                                ['total', '执行次数', (v) => `${Math.round(v)}`, null],
-                            ].map(([metric, title, fmtY, th]) => {
+                                ['successRate', 'ov.trend.successRate', (v) => `${v.toFixed(1)}`, SLO],
+                                ['automationRate', 'ov.trend.automationRate', (v) => `${v.toFixed(1)}`, null],
+                                ['p95', 'ov.trend.e2eP95', (v) => `${Math.round(v)}`, null],
+                                ['total', 'ov.trend.executions', (v) => `${Math.round(v)}`, null],
+                            ].map(([metric, titleKey, fmtY, th]) => {
                                 const points = TREND_POINTS[periodType] || 12;
                                 const curTrend = buildTrend(trendTasks, periodType, currentPeriod, metric, points);
                                 const prevTrend = buildTrend(prevTrendTasks, periodType, currentPeriod, metric, points);
@@ -427,15 +441,15 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                 const fmtVal = metric === 'p95' ? fmtMs(curVal) : metric === 'total' ? fmtInt(curVal) : `${curVal.toFixed(1)}%`;
                                 return (
                                     <div className="obs-chart-cell" key={metric}>
-                                        <div className="obs-chart-cell-title"><span>{title}</span><b>{fmtVal}</b></div>
+                                        <div className="obs-chart-cell-title"><span>{t(titleKey)}</span><b>{fmtVal}</b></div>
                                         <LineChart cur={curTrend} prev={prevTrend} fmtY={fmtY} threshold={th} />
                                         <div className="obs-xaxis"><span>{xLeft}</span><span>{xRight}</span></div>
                                     </div>
                                 );
                             })}
                             <div className="obs-chart-legend" style={{ gridColumn: '1/-1' }}>
-                                <span><i className="obs-chart-swatch" style={{ background: '#2563eb' }} />本期</span>
-                                <span><i className="obs-chart-swatch" style={{ background: 'currentColor', opacity: 0.35 }} />上期</span>
+                                <span><i className="obs-chart-swatch" style={{ background: '#2563eb' }} />{t('ov.trend.current')}</span>
+                                <span><i className="obs-chart-swatch" style={{ background: 'currentColor', opacity: 0.35 }} />{t('ov.trend.previous')}</span>
                             </div>
                         </div>
                     </div>
@@ -443,74 +457,78 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
 
                 <div className="obs-panel">
                     <div className="obs-panel-title">
-                        <h3>执行列表 · {typeFilter === 'all' ? '全部类型' : (TASK_TYPE_LABELS[typeFilter] || typeFilter)}</h3>
+                        <h3>{t('ov.exec.title', { type: selectedTypeName })}</h3>
                         <div className="obs-list-tools" style={{ margin: 0, gap: '8px' }}>
-                            <span className="obs-filter-label">状态</span>
+                            <span className="obs-filter-label">{t('ov.exec.filterStatus')}</span>
                             <div className="obs-filter">
-                                {[['all', '全部'], ['ok', '成功'], ['error', '失败'], ['cancelled', '已取消']].map(([k, label]) => (
-                                    <button key={k} type="button" className={`obs-filter-btn ${statusFilter === k ? 'obs-filter-btn-active' : ''}`} onClick={() => setStatusFilter(k)}>{label}</button>
+                                {[['all', 'common.all'], ['ok', 'common.status.success'], ['error', 'common.status.failed'], ['cancelled', 'common.status.cancelled']].map(([k, key]) => (
+                                    <button key={k} type="button" className={`obs-filter-btn ${statusFilter === k ? 'obs-filter-btn-active' : ''}`} onClick={() => setStatusFilter(k)}>{t(key)}</button>
                                 ))}
                             </div>
                             <span className="obs-filter-sep"></span>
-                            <span className="obs-filter-label">自动化</span>
+                            <span className="obs-filter-label">{t('ov.exec.filterAutomation')}</span>
                             <div className="obs-filter">
-                                {[['all', '全部'], ['auto', '全自动'], ['manual', '含人工']].map(([k, label]) => (
-                                    <button key={k} type="button" className={`obs-filter-btn ${autoFilter === k ? 'obs-filter-btn-active' : ''}`} onClick={() => setAutoFilter(k)}>{label}</button>
+                                {[['all', 'common.all'], ['auto', 'common.auto.full'], ['manual', 'common.auto.manual']].map(([k, key]) => (
+                                    <button key={k} type="button" className={`obs-filter-btn ${autoFilter === k ? 'obs-filter-btn-active' : ''}`} onClick={() => setAutoFilter(k)}>{t(key)}</button>
                                 ))}
                             </div>
                             {hasCustomWidths && (
-                                <button type="button" className="obs-btn obs-col-reset" onClick={resetAll} title="清除已保存的列宽">重置列宽</button>
+                                <button type="button" className="obs-btn obs-col-reset" onClick={resetAll} title={t('ov.exec.resetColumnsTitle')}>{t('ov.exec.resetColumns')}</button>
                             )}
                         </div>
                     </div>
                     <div className="obs-task-scroll">
                         <div className={`obs-task-list${hasCustomWidths ? ' obs-task-list-resized' : ''}`} style={{ gridTemplateColumns: gridTemplate }}>
                             <div className="obs-task-row obs-task-head">
-                                {COLUMNS.map((column) => (
-                                    <span key={column.key} className="obs-task-head-cell" title={column.label ? '拖动右缘调整列宽，双击恢复自适应' : undefined} onDoubleClick={() => resetColumn(column.key)}>
-                                        <span className="obs-task-head-label">{column.label}</span>
-                                        {column.key !== 'actions' && (
-                                            <span className="obs-col-resizer" role="separator" aria-orientation="vertical" aria-label={`调整「${column.label}」列宽`}
-                                                onPointerDown={(event) => onHandlePointerDown(event, column.key)} onPointerMove={onHandlePointerMove} onPointerUp={onHandlePointerUp} onPointerCancel={onHandlePointerUp}
-                                                onDoubleClick={(event) => { event.stopPropagation(); resetColumn(column.key); }}
-                                            />
-                                        )}
-                                    </span>
-                                ))}
+                                {COLUMNS.map((column) => {
+                                    const label = t(column.labelKey);
+                                    return (
+                                        <span key={column.key} className="obs-task-head-cell" title={t('ov.col.resizeHint')} onDoubleClick={() => resetColumn(column.key)}>
+                                            <span className="obs-task-head-label">{label}</span>
+                                            {column.key !== 'actions' && (
+                                                <span className="obs-col-resizer" role="separator" aria-orientation="vertical" aria-label={t('ov.col.resizeAria', { column: label })}
+                                                    onPointerDown={(event) => onHandlePointerDown(event, column.key)} onPointerMove={onHandlePointerMove} onPointerUp={onHandlePointerUp} onPointerCancel={onHandlePointerUp}
+                                                    onDoubleClick={(event) => { event.stopPropagation(); resetColumn(column.key); }}
+                                                />
+                                            )}
+                                        </span>
+                                    );
+                                })}
                             </div>
-                            {filtered.map((t) => {
-                                // 列表接口不返回 token 和自动化数据，缺失时显示 — 或「未上报」，不拿其它字段顶替
-                                const wfId = t.workflowId || t.workflow?.id || '';
+                            {filtered.map((row) => {
+                                // 自动化取列表接口的 automated；token 优先用接口的 tokenTotal（tokens 字段求和），模拟数据用自带的 tokens 数组。
+                                // 接口没有返回时显示「未上报」或 —，不拿其它字段顶替
+                                const wfId = row.workflowId || row.workflow?.id || '';
                                 // 步骤数：优先用查询服务返回的 stepCount（本次执行实际执行的步骤数）；模拟数据用自带的 steps 数组长度
-                                const steps = typeof t.stepCount === 'number' ? t.stepCount : (Array.isArray(t.steps) ? t.steps.length : null);
-                                const tTokens = Array.isArray(t.tokens) ? t.tokens.reduce((a, x) => a + x.tokens, 0) : null;
-                                const autoCls = t.automated === true ? 'obs-pill-ok' : t.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral';
-                                const autoText = t.automated === true ? '全自动' : t.automated === false ? '含人工' : '未上报';
+                                const steps = typeof row.stepCount === 'number' ? row.stepCount : (Array.isArray(row.steps) ? row.steps.length : null);
+                                const tTokens = typeof row.tokenTotal === 'number' ? row.tokenTotal : (Array.isArray(row.tokens) ? row.tokens.reduce((a, x) => a + x.tokens, 0) : null);
+                                const autoCls = row.automated === true ? 'obs-pill-ok' : row.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral';
+                                const autoKey = row.automated === true ? 'common.auto.full' : row.automated === false ? 'common.auto.manual' : 'common.auto.unreported';
                                 return (
-                                    <div key={t.taskId} className={`obs-task-row ${t.status === 'error' ? 'obs-task-row-err' : ''}`} onClick={() => onOpen(t)} role="button" tabIndex={0}
-                                        onKeyDown={(e) => { if (e.key === 'Enter') onOpen(t); }}>
+                                    <div key={row.taskId} className={`obs-task-row ${row.status === 'error' ? 'obs-task-row-err' : ''}`} onClick={() => onOpen(row)} role="button" tabIndex={0}
+                                        onKeyDown={(e) => { if (e.key === 'Enter') onOpen(row); }}>
                                         <div className="obs-task-title">
-                                            <span className="obs-task-name">{t.title}</span>
-                                            <span className="obs-task-run" title={t.traceId ? `traceId: ${t.traceId}` : undefined}>{wfId || '—'}</span>
+                                            <span className="obs-task-name">{workflowTitle(row)}</span>
+                                            <span className="obs-task-run" title={row.traceId ? `traceId: ${row.traceId}` : undefined}>{wfId || '—'}</span>
                                         </div>
-                                        <span className="obs-type-tag" title={t.taskType}>{TASK_TYPE_LABELS[t.taskType] || t.taskType}</span>
-                                        <StatusPill status={t.status} />
-                                        <span className="obs-task-time">{fmtTime(t.startedAt)}<em>{fmtAgo(t.startedAt)}</em></span>
-                                        <span className="obs-task-dur">{fmtMs(t.durationMs)}</span>
+                                        <span className="obs-type-tag" title={row.taskType}>{taskTypeLabel(row.taskType)}</span>
+                                        <StatusPill status={row.status} />
+                                        <span className="obs-task-time">{fmtTime(row.startedAt)}<em>{fmtAgo(row.startedAt, t)}</em></span>
+                                        <span className="obs-task-dur">{fmtMs(row.durationMs)}</span>
                                         <span className="obs-task-spans">{steps != null ? steps : '—'}</span>
-                                        <span className="obs-task-auto"><span className={`obs-pill ${autoCls}`}>{autoText}</span></span>
+                                        <span className="obs-task-auto"><span className={`obs-pill ${autoCls}`}>{t(autoKey)}</span></span>
                                         <span className="obs-task-dur">{tTokens != null ? fmtInt(tTokens) : '—'}</span>
                                         <span className="obs-task-actions">
-                                            <button type="button" className="obs-btn obs-task-action" onClick={(e) => { e.stopPropagation(); onOpen(t); }} title="查看原始观测信号：Metric / Trace / Log 与数据信号字典">原始信号</button>
-                                            <button type="button" className="obs-btn obs-task-action obs-task-action-biz" onClick={(e) => { e.stopPropagation(); onOpenBusiness(t); }} title="查看业务观测：工作流执行、协商与通知、Token 用量">业务观测</button>
+                                            <button type="button" className="obs-btn obs-task-action" onClick={(e) => { e.stopPropagation(); onOpen(row); }} title={t('ov.exec.rawSignalsTitle')}>{t('ov.exec.rawSignals')}</button>
+                                            <button type="button" className="obs-btn obs-task-action obs-task-action-biz" onClick={(e) => { e.stopPropagation(); onOpenBusiness(row); }} title={t('ov.exec.businessTitle')}>{t('ov.exec.business')}</button>
                                         </span>
                                     </div>
                                 );
                             })}
-                            {filtered.length === 0 && <div className="obs-list-empty"><p>没有匹配的任务</p></div>}
+                            {filtered.length === 0 && <div className="obs-list-empty"><p>{t('ov.exec.noMatch')}</p></div>}
                         </div>
                     </div>
-                    <div className="obs-panel-note">显示 {filtered.length} 条（共 {total} 次执行），点击行进入原始信号，点击「业务观测」进入业务指标页面。</div>
+                    <div className="obs-panel-note">{t('ov.exec.note', { shown: filtered.length, total, button: t('ov.exec.business') })}</div>
                 </div>
                 </>
             )}

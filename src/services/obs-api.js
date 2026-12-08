@@ -4,6 +4,7 @@
  * 只认 baseUrl（由 lib/config.js 提供），不包含任何环境信息。
  * 所有方法返回解析后的 JSON；HTTP 错误与非 2xx 抛 ApiError。
  */
+import { t } from '../i18n/index.js';
 
 export class ApiError extends Error {
     constructor(message, { status, path, cause } = {}) {
@@ -23,10 +24,10 @@ export function joinUrl(baseUrl, path) {
 async function request(baseUrl, path, { method = 'GET', body, timeoutMs = 20000, fetchImpl, signal } = {}) {
     // baseUrl 允许为空字符串 = 与门户同源（走门户 nginx 反代）；只有 null/undefined/非字符串才算未配置。
     if (baseUrl === null || baseUrl === undefined || typeof baseUrl !== 'string') {
-        throw new ApiError('查询服务地址未配置（baseUrl 不是字符串）', { path });
+        throw new ApiError(t('rs.api.noBaseUrl'), { path });
     }
     const doFetch = fetchImpl || (typeof fetch !== 'undefined' ? fetch : null);
-    if (!doFetch) throw new ApiError('当前环境没有 fetch', { path });
+    if (!doFetch) throw new ApiError(t('rs.api.noFetch'), { path });
 
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     const timer = controller && timeoutMs ? setTimeout(() => controller.abort(), timeoutMs) : null;
@@ -44,19 +45,19 @@ async function request(baseUrl, path, { method = 'GET', body, timeoutMs = 20000,
         let json = null;
         if (text) {
             try { json = JSON.parse(text); } catch {
-                throw new ApiError(`响应不是合法 JSON（HTTP ${res.status}）`, { status: res.status, path });
+                throw new ApiError(t('rs.api.badJson', { status: res.status }), { status: res.status, path });
             }
         }
         if (!res.ok) {
             const detail = json && (json.message || json.error || json.detail);
-            throw new ApiError(`HTTP ${res.status}${detail ? `：${detail}` : ''}`, { status: res.status, path });
+            throw new ApiError(detail ? t('rs.api.httpDetail', { status: res.status, detail }) : `HTTP ${res.status}`, { status: res.status, path });
         }
         return json;
     } catch (e) {
         if (e instanceof ApiError) throw e;
-        if (e && e.name === 'AbortError') throw new ApiError('请求超时或已取消', { path, cause: e });
+        if (e && e.name === 'AbortError') throw new ApiError(t('rs.api.aborted'), { path, cause: e });
         // 浏览器对证书错误/网络失败只给 "Failed to fetch"，这里保留原始信息便于定位
-        throw new ApiError(`无法连接查询服务：${e && e.message ? e.message : String(e)}`, { path, cause: e });
+        throw new ApiError(t('rs.api.connectFailed', { message: e && e.message ? e.message : String(e) }), { path, cause: e });
     } finally {
         if (timer) clearTimeout(timer);
         if (signal) signal.removeEventListener('abort', onOuterAbort);
