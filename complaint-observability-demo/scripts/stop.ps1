@@ -19,20 +19,23 @@
 
 [CmdletBinding()]
 param(
-    [string]$WslDistro = 'Ubuntu'
+    [string]$WslDistro = 'Ubuntu',
+    [string]$StorageRoot = $env:OPENAN_STORAGE_ROOT
 )
 
 $ErrorActionPreference = 'Stop'
 $demoRoot = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
-$storageCandidates = @(
+$storageCandidates = if ($StorageRoot) { @($StorageRoot) } else { @(
     (Join-Path $demoRoot '..\observability-sdk-java\deploy\local-storage'),
+    (Join-Path $demoRoot '..\..\observability-sdk-java-collection\deploy\local-storage'),
     (Join-Path $demoRoot '..\..\observability-sdk-java\deploy\local-storage')
-)
-$storageRoot = $storageCandidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+) }
+$storageRoot = $storageCandidates | Where-Object { Test-Path -LiteralPath (Join-Path $_ 'compose.yaml') -PathType Leaf } | Select-Object -First 1
 if ($null -eq $storageRoot) {
     throw "Cannot locate observability-sdk-java local-storage. Checked: $($storageCandidates -join ', ')"
 }
 $storageRoot = (Resolve-Path -LiteralPath $storageRoot).Path
+Write-Output "LOCAL_STORAGE_ROOT=$storageRoot"
 $composePath = Join-Path $storageRoot 'compose.yaml'
 $docker = Get-Command docker -ErrorAction SilentlyContinue
 $keepAlivePath = Join-Path $demoRoot 'target\local-storage-wsl.pid'
