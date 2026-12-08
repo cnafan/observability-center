@@ -286,8 +286,21 @@ class WorkflowRepository:
         for key, metric in self.METRICS.items():
             if requested and requested != key and requested != metric:
                 continue
-            result = self._prom_query_range(metric + "{" + labels + "}", start, end, query.get("step", "15s"))
-            signals.append({"name": key, "metric": metric,
+            selector = metric + "{" + labels + "}"
+            result = self._prom_query_range(selector, start, end, query.get("step", "15s"))
+            histogram_format = "classic"
+            if ("Duration" in key or key.startswith("negotiationRounds")) and metric.endswith(("_bucket", "_sum", "_count")):
+                base = metric.rsplit("_", 1)[0]
+                native = base + "{" + labels + "}"
+                suffix = metric.rsplit("_", 1)[1]
+                expression = native if suffix == "bucket" else "histogram_" + suffix + "(" + native + ")"
+                native_result = self._prom_query_range(expression, start, end, query.get("step", "15s"))
+                if result and native_result:
+                    raise SourceUnavailable("Classic and exponential histogram data overlap; query each format separately")
+                if native_result:
+                    result = native_result
+                    histogram_format = "exponential"
+            signals.append({"name": key, "metric": metric, "histogramFormat": histogram_format,
                             "unit": ("{token}" if key in ("inputTokens", "outputTokens") else "s" if metric.endswith("_seconds_sum") else "ms" if "DurationSum" in key else "count"), "series": result})
         has_metric = any(signal["series"] for signal in signals)
         return {"runId": task["runId"], "workflowId": task["workflowId"],
