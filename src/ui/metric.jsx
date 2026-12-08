@@ -4,7 +4,7 @@ import { METRIC_GROUPS } from '../metric-catalog.generated';
 import { agentStats, fmtMs, fmtValue, shortAttrKey } from '../lib/format';
 import { PromHistogram } from './charts';
 import { AttrChip, DimensionBlock } from './common';
-import { SignalValueList } from '../ui/dict';
+import { SignalValueList } from './dict';
 import { SpecMetricCard } from './finalized-metric-cards';
 
 export function MetricContent({ dim, task, charts }) {
