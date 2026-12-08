@@ -1,8 +1,9 @@
 import React from 'react';
-import { DIM_NOTES, DIM_TABS } from '../lib/constants';
+import { DIM_TABS } from '../lib/constants';
 import { METRIC_GROUPS } from '../metric-catalog.generated';
 import { fmtValue, shortAttrKey } from '../lib/format';
 import { AttrChip, DimensionBlock } from './common';
+import { dimLabel, dimNote, metricDesc, metricGroupName, t } from '../i18n';
 
 export function SignalValueCard({ metric, task, charts, band }) {
     const sampled = (task.signals || [])
@@ -14,15 +15,15 @@ export function SignalValueCard({ metric, task, charts, band }) {
         <div className="obs-sigcard">
             <div className="obs-sigcard-head">
                 <span className="obs-dict-name">{metric.name}</span>
-                <span className="obs-panel-note" title="Metric 指标类型（数据聚合方式），非图表展示形式">
-                    {metric.type === 'histogram' ? 'Histogram' : 'Counter'} · 定义见「数据信号字典」
+                <span className="obs-panel-note" title={t('rs.m.typeTitle')}>
+                    {metric.type === 'histogram' ? 'Histogram' : 'Counter'} · {t('rs.d.seeDict')}
                 </span>
             </div>
             <div className="obs-sigcard-value">
-                <span className="obs-attr-row-label">当前值（本任务采样）：</span>
+                <span className="obs-attr-row-label">{t('rs.d.currentValue')}</span>
                 {sampled.length ? sampled.map((s, i) => (
                     <span key={i} className="obs-sig">
-                        <span className="obs-sig-val">{fmtValue(metric.unit, s.value)}</span>
+                        <span className="obs-sig-val">{fmtValue(metric.unit, s.value, t)}</span>
                         <span className="obs-sig-attrs">
                             {Object.entries(s.attributes || {}).map(([k, v]) => (
                                 <AttrChip key={k} k={shortAttrKey(k)} v={v} />
@@ -30,7 +31,7 @@ export function SignalValueCard({ metric, task, charts, band }) {
                         </span>
                     </span>
                 )) : (
-                    <span className="obs-sig-none">—（本任务未触发该信号）</span>
+                    <span className="obs-sig-none">{t('rs.d.notTriggered')}</span>
                 )}
             </div>
             {line && (
@@ -76,30 +77,29 @@ export function DictContent() {
         <>
             <div className="obs-attr-row obs-attr-row-note">
                 <span className="obs-attr-row-label">
-                    数据信号字典：全部 {total} 个观测信号的定义与属性明细（来源 observability-sdk-java
-                    信号目录 a2at.yaml / agent.yaml / workflow.yaml）；采样值与图表见「Metric」页签。
+                    {t('rs.d.intro', { total })}
                 </span>
             </div>
-            {DIM_TABS.map((t) => {
-                const dimMetrics = groups.flatMap((g) => g.metrics).filter((m) => m.dim === t.key);
+            {DIM_TABS.map((tab) => {
+                const dimMetrics = groups.flatMap((g) => g.metrics).filter((m) => m.dim === tab.key);
                 return (
-                    <DimensionBlock key={t.key} label={t.label} note={DIM_NOTES[t.key]}>
+                    <DimensionBlock key={tab.key} label={dimLabel(tab.key)} note={dimNote(tab.key)}>
                         <div className="obs-panel">
                             <div className="obs-panel-title">
-                                <span>数据信号字典 · {t.label}维度（{dimMetrics.length} 个信号）</span>
-                                <span className="obs-panel-note">属性明细：属性名 / OTel 全名 / 类型 / 是否必填 / 取值</span>
+                                <span>{t('rs.d.sectionTitle', { label: dimLabel(tab.key), count: dimMetrics.length })}</span>
+                                <span className="obs-panel-note">{t('rs.d.attrDetail')}</span>
                             </div>
                             {groups.map((g) => {
-                                const gm = g.metrics.filter((m) => m.dim === t.key);
+                                const gm = g.metrics.filter((m) => m.dim === tab.key);
                                 if (!gm.length) return null;
                                 return (
                                     <div key={g.group} className="obs-dict-group">
                                         <div className="obs-dict-group-title">
-                                            {g.group} <span className="obs-panel-note">定义于 {g.source}</span>
+                                            {metricGroupName(g.group)} <span className="obs-panel-note">{t('rs.d.definedIn', { source: g.source })}</span>
                                         </div>
                                         <table className="obs-ops-table obs-dict-table">
                                             <thead>
-                                                <tr><th>指标 / Prometheus 序列</th><th>类型 · 单位</th><th>属性信息</th></tr>
+                                                <tr><th>{t('rs.d.th.metric')}</th><th>{t('rs.d.th.type')}</th><th>{t('rs.d.th.attributes')}</th></tr>
                                             </thead>
                                             <tbody>
                                                 {gm.map((m) => (
@@ -107,12 +107,12 @@ export function DictContent() {
                                                         <td>
                                                             <div className="obs-dict-name">{m.name}</div>
                                                             <div className="obs-dict-prom">
-                                                                {m.prom}{m.type === 'histogram' ? '（_bucket / _sum / _count）' : ''}
+                                                                {m.prom}{m.type === 'histogram' ? t('rs.d.histogramSuffix') : ''}
                                                             </div>
-                                                            {m.desc && <div className="obs-dict-desc">含义：{m.desc}</div>}
+                                                            {m.desc && <div className="obs-dict-desc">{t('rs.d.meaning')}{metricDesc(m.name) || m.desc}</div>}
                                                         </td>
                                                         <td>
-                                                            <span className="obs-type-tag">{m.type === 'histogram' ? '直方图' : '计数器'}</span>
+                                                            <span className="obs-type-tag">{m.type === 'histogram' ? t('rs.d.histogram') : t('rs.d.counter')}</span>
                                                             <span className="obs-dict-unit">{m.unit || '—'}</span>
                                                         </td>
                                                         <td>
@@ -121,10 +121,10 @@ export function DictContent() {
                                                                     <div key={a.key} className="obs-attr">
                                                                         <div className="obs-attr-key">
                                                                             <span className="obs-attr-key-name">{a.key}</span>
-                                                                            {a.required ? <span className="obs-attr-req">必填</span> : <span className="obs-attr-opt">可选</span>}
+                                                                            {a.required ? <span className="obs-attr-req">{t('rs.d.required')}</span> : <span className="obs-attr-opt">{t('rs.d.optional')}</span>}
                                                                         </div>
                                                                         <div className="obs-attr-otel">
-                                                                            {a.otel} · {a.type}{a.values ? ` · 取值：${a.values.join(' / ')}` : ''}
+                                                                            {a.otel} · {a.type}{a.values ? t('rs.d.values', { values: a.values.join(' / ') }) : ''}
                                                                         </div>
                                                                     </div>
                                                                 ))}

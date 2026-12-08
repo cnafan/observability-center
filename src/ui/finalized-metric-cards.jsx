@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { getObsConfig } from '../lib/config';
 import { createObsClient } from '../services/obs-api';
 import { METRIC_RETENTION_MS, fetchMetricRows } from '../services/prom-query';
+import { metricDesc, t } from '../i18n';
 
 /** 服务固定配色（与图表序列配色一致；west/east 是 Agent 角色，不产生 workflow 指标）。 */
 const SERVICE_COLORS = {
@@ -54,14 +55,14 @@ function FinalizedCard({ metric, state, children }) {
         <div className="obs-mcard">
             <div className="obs-mcard-head">
                 <span className="obs-mcard-name" title={metric.name}>{metric.name}</span>
-                <span className="obs-mcard-type" title="Metric 指标类型（数据聚合方式），非图表展示形式">{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
+                <span className="obs-mcard-type" title={t('rs.m.typeTitle')}>{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
             </div>
-            {metric.desc && <div className="obs-mcard-desc" title={metric.desc}>{metric.desc}</div>}
+            {metric.desc && <div className="obs-mcard-desc" title={metricDesc(metric.name) || metric.desc}>{metricDesc(metric.name) || metric.desc}</div>}
             <div className="obs-mcard-body">
-                {state.status === 'loading' && <div className="obs-sig-none">正在按本 run 时间窗查询…</div>}
-                {state.status === 'expired' && <div className="obs-sig-none">指标已过期（Prometheus 保留 48h），Trace / Log 仍可查。</div>}
-                {state.status === 'empty' && <div className="obs-sig-none">本 run 无此指标观测。</div>}
-                {state.status === 'error' && <div className="obs-sig-none obs-wfd-error" role="alert">指标查询失败：{state.message}</div>}
+                {state.status === 'loading' && <div className="obs-sig-none">{t('rs.fmc.loading')}</div>}
+                {state.status === 'expired' && <div className="obs-sig-none">{t('rs.fmc.expired')}</div>}
+                {state.status === 'empty' && <div className="obs-sig-none">{t('rs.fmc.empty')}</div>}
+                {state.status === 'error' && <div className="obs-sig-none obs-wfd-error" role="alert">{t('rs.fmc.error', { message: state.message })}</div>}
                 {state.status === 'ok' && children(state.rows)}
             </div>
         </div>

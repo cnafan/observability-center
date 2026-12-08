@@ -2,13 +2,16 @@ import React from 'react';
 import { useState } from 'react';
 import { SPAN_KIND_LABELS } from '../lib/constants';
 import { fmtMs } from '../lib/format';
+import { t, useLocale } from '../i18n';
 
 export function StatusPill({ status }) {
-    if (status === 'cancelled') return <span className="obs-pill obs-pill-neutral">已取消</span>;
+    // 文案跟随门户语言；useLocale 让语言切换时状态标签重新渲染
+    useLocale();
+    if (status === 'cancelled') return <span className="obs-pill obs-pill-neutral">{t('common.status.cancelled')}</span>;
     const ok = status !== 'error' && status !== 'failed';
     return (
         <span className={`obs-pill ${ok ? 'obs-pill-ok' : 'obs-pill-err'}`}>
-            {ok ? '成功' : '失败'}
+            {ok ? t('common.status.success') : t('common.status.failed')}
         </span>
     );
 }
@@ -95,12 +98,12 @@ export function IdChip({ id, prefix, tone = 'blue' }) {
         <span
             className={`obs-idchip obs-idchip-${tone} ${copied ? 'obs-idchip-copied' : ''}`}
             onClick={copy}
-            title={`点击复制 ${prefix || 'ID'}：${id}`}
+            title={t('rs.idchip.copyTitle', { prefix: prefix || 'ID', id })}
             role="button"
         >
             {prefix ? <span className="obs-idchip-prefix">{prefix}</span> : null}
             <span className="obs-idchip-text">{id}</span>
-            {copied && <span className="obs-idchip-copied">已复制</span>}
+            {copied && <span className="obs-idchip-copied">{t('rs.idchip.copied')}</span>}
         </span>
     );
 }

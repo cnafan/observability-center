@@ -1,11 +1,12 @@
 import React from 'react';
-import { AGENT_LABELS, DIM_NOTES, DIM_TAB_ORDER, DIM_TABS } from '../lib/constants';
+import { DIM_TAB_ORDER } from '../lib/constants';
 import { METRIC_GROUPS } from '../metric-catalog.generated';
 import { agentStats, fmtMs, fmtValue, shortAttrKey } from '../lib/format';
 import { PromHistogram } from './charts';
 import { AttrChip, DimensionBlock } from './common';
 import { SignalValueList } from './dict';
 import { SpecMetricCard } from './finalized-metric-cards';
+import { agentLabel, dimLabel, dimNote, metricDesc, t } from '../i18n';
 
 export function MetricContent({ dim, task, charts }) {
     const band = Number.isNaN(Date.parse(task.startedAt))
@@ -17,20 +18,20 @@ export function MetricContent({ dim, task, charts }) {
         return (
             <>
                 <div className="obs-metric-grid">
-                    <div className="obs-chip"><span className="obs-chip-value">{m.taskCount ?? '—'}</span><span className="obs-chip-label">任务计数 · task.count</span></div>
-                    <div className="obs-chip"><span className="obs-chip-value">{fmtMs(dur.avg)}</span><span className="obs-chip-label">任务时长均值 · task.duration</span></div>
-                    <div className="obs-chip"><span className="obs-chip-value">{fmtMs(dur.p95)}</span><span className="obs-chip-label">P95 任务时长</span></div>
-                    <div className="obs-chip"><span className="obs-chip-value">{task.spanCount}</span><span className="obs-chip-label">Span 数</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{m.taskCount ?? '—'}</span><span className="obs-chip-label">{t('rs.m.taskCount')}</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{fmtMs(dur.avg)}</span><span className="obs-chip-label">{t('rs.m.taskDurationAvg')}</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{fmtMs(dur.p95)}</span><span className="obs-chip-label">{t('rs.m.taskP95')}</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{task.spanCount}</span><span className="obs-chip-label">{t('rs.m.spanCount')}</span></div>
                 </div>
                 <div className="obs-attr-row obs-attr-row-note">
-                    <span className="obs-attr-row-label">task.duration / task.count 维度属性：</span>
+                    <span className="obs-attr-row-label">{t('rs.m.taskDimAttrs')}</span>
                     <AttrChip k="extension.name" v="task-t" />
                     <AttrChip k="task.type" v={task.taskType} />
                     <AttrChip k="task.object" v={task.runId} />
                 </div>
                 {m.promql && (
                     <div className="obs-panel">
-                        <div className="obs-panel-title"><span>PromQL（真实栈查询）</span></div>
+                        <div className="obs-panel-title"><span>{t('rs.m.promql')}</span></div>
                         <div className="obs-promql">
                             {m.promql.duration}<br />
                             {m.promql.count}
@@ -47,23 +48,23 @@ export function MetricContent({ dim, task, charts }) {
         return (
             <>
                 <div className="obs-metric-grid">
-                    <div className="obs-chip"><span className="obs-chip-value">{stats.length}</span><span className="obs-chip-label">参与智能体</span></div>
-                    <div className="obs-chip"><span className="obs-chip-value">{stats.filter((e) => e.errors > 0).length}</span><span className="obs-chip-label">异常智能体</span></div>
-                    <div className="obs-chip"><span className="obs-chip-value">{stats.reduce((a, e) => a + e.messages, 0)}</span><span className="obs-chip-label">处理消息总数</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{stats.length}</span><span className="obs-chip-label">{t('rs.m.participatingAgents')}</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{stats.filter((e) => e.errors > 0).length}</span><span className="obs-chip-label">{t('rs.m.errorAgents')}</span></div>
+                    <div className="obs-chip"><span className="obs-chip-value">{stats.reduce((a, e) => a + e.messages, 0)}</span><span className="obs-chip-label">{t('rs.m.messagesHandled')}</span></div>
                 </div>
                 <div className="obs-panel">
                     <div className="obs-panel-title">
-                        <span>智能体负载 · 按 Span 耗时占比</span>
-                        <span className="obs-panel-note">总观测窗口 {fmtMs(total)}</span>
+                        <span>{t('rs.m.agentLoad')}</span>
+                        <span className="obs-panel-note">{t('rs.m.totalWindow', { duration: fmtMs(total) })}</span>
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>智能体</th><th>Span</th><th>处理消息</th><th>累计耗时</th><th>平均耗时</th><th>负载占比</th><th>异常</th></tr></thead>
-                        <tbody>
+                        <thead><tr><th>{t('rs.th.agent')}</th><th>Span</th><th>{t('rs.th.messages')}</th><th>{t('rs.th.totalDuration')}</th><th>{t('rs.th.avgDuration')}</th><th>{t('rs.th.loadShare')}</th><th>{t('rs.th.errors')}</th></tr></thead>
+                    <tbody>
                             {stats.map((e) => (
                                 <tr key={e.service}>
                                     <td>
                                         <div className="obs-agent-cell">
-                                            <span>{AGENT_LABELS[e.service] || e.service}</span>
+                                            <span>{agentLabel(e.service)}</span>
                                             <AttrChip k="gen_ai.agent.name" v={e.service} />
                                         </div>
                                     </td>
@@ -98,19 +99,19 @@ export function MetricContent({ dim, task, charts }) {
     return (
         <>
             <div className="obs-metric-grid">
-                <div className="obs-chip"><span className="obs-chip-value">{handled.length}</span><span className="obs-chip-label">处理消息 · SendMessage(S)</span></div>
-                <div className="obs-chip"><span className="obs-chip-value">{sent.length}</span><span className="obs-chip-label">发起消息 · SendMessage(C)</span></div>
-                <div className="obs-chip"><span className="obs-chip-value">{fmtMs(handledAvg)}</span><span className="obs-chip-label">平均消息处理耗时</span></div>
-                <div className="obs-chip"><span className="obs-chip-value">{streamEvents}</span><span className="obs-chip-label">流式事件 · streaming</span></div>
-                <div className="obs-chip"><span className="obs-chip-value">{errCount}</span><span className="obs-chip-label">异常 span · error.type</span></div>
+                <div className="obs-chip"><span className="obs-chip-value">{handled.length}</span><span className="obs-chip-label">{t('rs.m.handledMessages')}</span></div>
+                <div className="obs-chip"><span className="obs-chip-value">{sent.length}</span><span className="obs-chip-label">{t('rs.m.sentMessages')}</span></div>
+                <div className="obs-chip"><span className="obs-chip-value">{fmtMs(handledAvg)}</span><span className="obs-chip-label">{t('rs.m.avgMessageDuration')}</span></div>
+                <div className="obs-chip"><span className="obs-chip-value">{streamEvents}</span><span className="obs-chip-label">{t('rs.m.streamingEvents')}</span></div>
+                <div className="obs-chip"><span className="obs-chip-value">{errCount}</span><span className="obs-chip-label">{t('rs.m.errorSpans')}</span></div>
             </div>
             <div className="obs-panel">
                 <div className="obs-panel-title">
-                    <span>A2A 协议操作指标 · gen_ai.client.operation.duration</span>
-                    <span className="obs-panel-note">单位 s</span>
+                    <span>{t('rs.m.a2aOps')}</span>
+                    <span className="obs-panel-note">{t('rs.m.unitSeconds')}</span>
                 </div>
                 <table className="obs-ops-table">
-                    <thead><tr><th>操作</th><th>维度属性</th><th>次数</th><th>平均耗时</th></tr></thead>
+                    <thead><tr><th>{t('rs.th.operation')}</th><th>{t('rs.th.dimAttrs')}</th><th>{t('rs.th.count')}</th><th>{t('rs.th.avgDuration')}</th></tr></thead>
                     <tbody>
                         {(m.operations || []).map((op) => (
                             <tr key={op.operation}>
@@ -141,25 +142,25 @@ function MetricCard({ metric, task, usingApi, dataset }) {
     if (usingApi) return <SpecMetricCard metric={metric} task={task} />;
     const hist = dataset?.charts?.histograms?.[metric.name] || null;
     const vals = (task.signals || []).filter((s) => s.metric === metric.name).flatMap((s) => s.samples || []);
-    const headline = vals.length ? fmtValue(metric.unit, vals[vals.length - 1].value) : null;
+    const headline = vals.length ? fmtValue(metric.unit, vals[vals.length - 1].value, t) : null;
     const showHist = metric.type === 'histogram' && hist && hist.buckets.length > 0;
     return (
         <div className="obs-mcard">
             <div className="obs-mcard-head">
                 <span className="obs-mcard-name" title={metric.name}>{metric.name}</span>
-                <span className="obs-mcard-type" title="Metric 指标类型（数据聚合方式），非图表展示形式">{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
+                <span className="obs-mcard-type" title={t('rs.m.typeTitle')}>{metric.type === 'histogram' ? 'Histogram' : 'Counter'}</span>
             </div>
-            {metric.desc && <div className="obs-mcard-desc" title={metric.desc}>{metric.desc}</div>}
+            {metric.desc && <div className="obs-mcard-desc" title={metricDesc(metric.name) || metric.desc}>{metricDesc(metric.name) || metric.desc}</div>}
             <div className="obs-mcard-body">
                 {headline != null && (
                     <div className="obs-mcard-value">
                         <span className="obs-chip-value">{headline}</span>
-                        <span className="obs-chip-label">采样值</span>
+                        <span className="obs-chip-label">{t('rs.m.headlineSample')}</span>
                     </div>
                 )}
                 {showHist && <PromHistogram hist={hist} />}
                 {headline == null && !showHist && (
-                    <div className="obs-sig-none obs-prom-missing">此运行在该时间窗口内没有采样点。</div>
+                    <div className="obs-sig-none obs-prom-missing">{t('rs.m.noSamples')}</div>
                 )}
             </div>
         </div>
@@ -179,19 +180,18 @@ export function MetricPromTab({ task, dataset, charts = null }) {
     return (
         <>
             <div className="obs-attr-row obs-attr-row-note">
-                <span className="obs-attr-row-label">采集：</span>
-                <AttrChip k="周期" v={collection?.intervalSec ? `${collection.intervalSec}s` : '15s'} />
-                {collection?.retentionHours > 0 && <AttrChip k="保留" v={`${collection.retentionHours}h`} />}
+                <span className="obs-attr-row-label">{t('rs.m.collection')}</span>
+                <AttrChip k={t('rs.m.interval')} v={collection?.intervalSec ? `${collection.intervalSec}s` : '15s'} />
+                {collection?.retentionHours > 0 && <AttrChip k={t('rs.m.retention')} v={`${collection.retentionHours}h`} />}
                 <span className="obs-panel-note">
                     {(usingApi ? 'Observability Query Service · OTLP histogram' : (collection?.storage || 'Prometheus / Thanos'))
                         + (collection?.note ? ` · ${collection.note}` : '')}
                 </span>
             </div>
             {DIM_TAB_ORDER.map((key) => {
-                const t = DIM_TABS.find((d) => d.key === key);
                 const metrics = allMetrics.filter((m) => m.dim === key);
                 return (
-                    <DimensionBlock key={key} label={t.label} note={`${DIM_NOTES[key]} · ${metrics.length} 个指标`}>
+                    <DimensionBlock key={key} label={dimLabel(key)} note={t('rs.m.dimNoteCount', { note: dimNote(key), count: metrics.length })}>
                         <div className="obs-mcards">
                             {metrics.map((m) => (
                                 <MetricCard key={m.name} metric={m} task={task} usingApi={usingApi} dataset={dataset} />

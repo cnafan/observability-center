@@ -16,13 +16,23 @@ export function fmtClockMs(ms, full = false) {
     return full ? `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())} ${clock}` : clock;
 }
 
-export function fmtAgo(iso) {
+/**
+ * 相对时间。传入翻译函数 tFn 时按当前语言输出；不传时输出中文（供尚未国际化的页面使用）。
+ */
+export function fmtAgo(iso, tFn = null) {
     const diff = Date.now() - new Date(iso).getTime();
     if (Number.isNaN(diff)) return '';
-    if (diff < 60_000) return '刚刚';
-    if (diff < 3_600_000) return `${Math.floor(diff / 60_000)} 分钟前`;
-    if (diff < 86_400_000) return `${Math.floor(diff / 3_600_000)} 小时前`;
-    return `${Math.floor(diff / 86_400_000)} 天前`;
+    if (diff < 60_000) return tFn ? tFn('common.ago.now') : '刚刚';
+    if (diff < 3_600_000) {
+        const n = Math.floor(diff / 60_000);
+        return tFn ? tFn(n === 1 ? 'common.ago.minute' : 'common.ago.minutes', { n }) : `${n} 分钟前`;
+    }
+    if (diff < 86_400_000) {
+        const n = Math.floor(diff / 3_600_000);
+        return tFn ? tFn(n === 1 ? 'common.ago.hour' : 'common.ago.hours', { n }) : `${n} 小时前`;
+    }
+    const n = Math.floor(diff / 86_400_000);
+    return tFn ? tFn(n === 1 ? 'common.ago.day' : 'common.ago.days', { n }) : `${n} 天前`;
 }
 
 export function fmtMs(ms) {
@@ -32,12 +42,14 @@ export function fmtMs(ms) {
     return `${Math.round(ms)} ms`;
 }
 
-export function fmtValue(unit, value) {
+export function fmtValue(unit, value, tFn = null) {
     if (value == null) return '—';
     if (unit === 'ms') return fmtMs(value);
     if (unit === 's') return `${Number(value).toFixed(3)} s`;
     if (unit === 'token') return `${value} token`;
-    if (unit === '{round}') return `${value} 轮`;
+    if (unit === '{round}') {
+        return tFn ? tFn(Number(value) === 1 ? 'common.unit.round' : 'common.unit.rounds', { n: value }) : `${value} 轮`;
+    }
     return String(value);
 }
 

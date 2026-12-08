@@ -1,5 +1,6 @@
 import React from 'react';
 import { fmtChartNum } from '../lib/format';
+import { t } from '../i18n';
 
 export function PromGraph({ line, band }) {
     const series = line.series;
@@ -112,7 +113,7 @@ export function MetricColumns({ rows, unit }) {
                             <text x={cx} y={h - 22} textAnchor="middle" className="obs-chart-xlabel">
                                 {label.length > 14 ? `${label.slice(0, 13)}…` : label}
                             </text>
-                            <text x={cx} y={h - 8} textAnchor="middle" className="obs-chart-xlabel">{r.count} 次</text>
+                            <text x={cx} y={h - 8} textAnchor="middle" className="obs-chart-xlabel">{t('rs.chart.count', { n: r.count })}</text>
                         </g>
                     );
                 })}

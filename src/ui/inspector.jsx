@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { IdChip, KindBadge, EventNameTag, SeverityBadge, StatusPill } from '../ui/common';
 import { SPAN_KIND_NAMES } from '../lib/constants';
 import { fmtClockMs, fmtMs, fmtTime } from '../lib/format';
+import { agentLabel, t } from '../i18n';
 import {
     TOKEN_ATTR_INPUT,
     TOKEN_ATTR_OUTPUT,
@@ -69,6 +70,12 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
     const bodyRef = useRef(null);
     const [bodyOpen, setBodyOpen] = useState(false);
     const [bodyOverflow, setBodyOverflow] = useState(false);
+    // 标题按所选对象的类别在渲染时生成，语言切换后随之更新
+    const title = sel?.kind === 'span'
+        ? t('rs.trace.spanAttrsTitle', { op: sel.spanRef.operationName, agent: agentLabel(sel.spanRef.service) })
+        : sel?.kind === 'log'
+            ? t('rs.log.attrsTitle')
+            : t('rs.inspector.title');
     useEffect(() => {
         // 切换日志时回到收起态；内容高度超过折叠阈值才显示展开按钮
         setBodyOpen(false);
@@ -78,9 +85,9 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
         <div className="obs-panel obs-attrinspector">
             <div className="obs-prom-panel-head">
                 <div className="obs-prom-panel-title">
-                    <span className="obs-prom-expr">{sel?.title || '属性查看器'}</span>
+                    <span className="obs-prom-expr">{title}</span>
                     <span className="obs-prom-panel-sub">
-                        {sel ? '属性明细（属性名 / 值）' : '点击左侧 Span 行或日志行的「属性」在此查看属性明细'}
+                        {sel ? t('rs.inspector.detail') : t('rs.inspector.hint')}
                     </span>
                 </div>
                 {sel?.kind === 'span' && sel?.id && <IdChip id={sel.id} prefix={'spanID'} tone="indigo" />}
@@ -93,15 +100,15 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                         <span className="obs-spanmeta-v"><IdChip id={logRef.spanID} tone="blue" /></span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">事件名</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.eventName')}</span>
                         <span className="obs-spanmeta-v"><EventNameTag name={logRef.name} /></span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">级别</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.severity')}</span>
                         <span className="obs-spanmeta-v"><SeverityBadge severity={logRef.severity} /></span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">观测时间</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.observedAt')}</span>
                         <span className="obs-spanmeta-v">
                             {logRef.tsMs && logRef.tsMs < Number.MAX_SAFE_INTEGER ? fmtClockMs(logRef.tsMs, true) : '—'}
                         </span>
@@ -111,27 +118,27 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
             {spanRef && (
                 <div className="obs-spanmeta">
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">本span用时</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.spanDuration')}</span>
                         <span className="obs-spanmeta-v">{fmtMs(spanRef.durationMs)}</span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">总用时占比</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.durationShare')}</span>
                         <span className="obs-spanmeta-v">
                             {spanRef.durationMs == null ? '—' : `${Math.round((spanRef.durationMs / (sel.totalMs || 1)) * 100)}%`}
                         </span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">执行时刻</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.startedAt')}</span>
                         <span className="obs-spanmeta-v">
                             {startAbs ? `${fmtTime(startAbs)}（+${spanRef.startOffsetMs || 0} ms）` : `+${spanRef.startOffsetMs || 0} ms`}
                         </span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">类型</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.kind')}</span>
                         <span className="obs-spanmeta-v"><KindBadge kind={spanRef.kind} />{kindName}</span>
                     </div>
                     <div className="obs-spanmeta-item">
-                        <span className="obs-spanmeta-k">状态</span>
+                        <span className="obs-spanmeta-k">{t('rs.inspector.status')}</span>
                         <span className="obs-spanmeta-v"><StatusPill status={spanRef.status} /></span>
                     </div>
                 </div>
@@ -140,9 +147,9 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                 <div className="obs-spanlogs">
                     <div className="obs-prom-panel-head">
                         <div className="obs-prom-panel-title">
-                            <span className="obs-prom-expr">关联日志 · {spanLogs.length} 条</span>
+                            <span className="obs-prom-expr">{t('rs.inspector.relatedLogs', { n: spanLogs.length })}</span>
                             <span className="obs-prom-panel-sub">
-                                {onJumpToLog ? '点击「查看全部日志」在 Log 页按 spanID 筛选该 Span 的全部日志' : 'log.spanID ↔ span.spanID 关联'}
+                                {onJumpToLog ? t('rs.inspector.relatedLogsHint') : t('rs.inspector.relatedLogsHintPlain')}
                             </span>
                         </div>
                         {onJumpToLog && (
@@ -150,14 +157,14 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                                 type="button"
                                 className="obs-btn"
                                 onClick={() => onJumpToLog(spanRef)}
-                                title="在 Log 页按 spanID 筛选展示该 Span 的全部日志"
+                                title={t('rs.inspector.viewAllLogsTitle')}
                             >
-                                查看全部日志
+                                {t('rs.inspector.viewAllLogs')}
                             </button>
                         )}
                     </div>
                     <table className="obs-ops-table">
-                        <thead><tr><th>级别</th><th>内容</th></tr></thead>
+                        <thead><tr><th>{t('rs.inspector.severity')}</th><th>{t('rs.inspector.content')}</th></tr></thead>
                         <tbody>
                             {spanLogs.map((l, i) => (
                                 <tr key={i}>
@@ -172,7 +179,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
             {sel && showCard && <TokenUsageCard attrs={attrs} />}
             {sel && otherKeys.length > 0 && (
                 <table className="obs-ops-table obs-span-attrtable">
-                    <thead><tr><th>属性</th><th>值</th></tr></thead>
+                    <thead><tr><th>{t('rs.inspector.attr')}</th><th>{t('rs.inspector.value')}</th></tr></thead>
                     <tbody>
                         {otherKeys.map((k) => (
                             <tr key={k}>
@@ -183,7 +190,7 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                     </tbody>
                 </table>
             )}
-            {sel && keys.length === 0 && <span className="obs-sig-none">该记录无属性</span>}
+            {sel && keys.length === 0 && <span className="obs-sig-none">{t('rs.inspector.noAttrs')}</span>}
             {sel?.kind === 'log' && bodyText && (
                 <div className="obs-logbody">
                     <div className="obs-prom-panel-title">
@@ -198,12 +205,12 @@ export function AttrInspector({ sel, onJumpToLog = null }) {
                             className="obs-btn obs-logbody-toggle"
                             onClick={() => setBodyOpen((v) => !v)}
                         >
-                            {bodyOpen ? '收起' : '展开'}
+                            {bodyOpen ? t('rs.inspector.collapse') : t('rs.inspector.expand')}
                         </button>
                     )}
                 </div>
             )}
-            {!sel && <span className="obs-sig-none">未选择属性对象</span>}
+            {!sel && <span className="obs-sig-none">{t('rs.inspector.noSelection')}</span>}
         </div>
     );
 }
