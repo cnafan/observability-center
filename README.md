@@ -1,228 +1,198 @@
-# OpenAN Portal 插件：观测中心（Observation Center）
+<!--
+Copyright (c) 2026 Huawei Technologies Co., Ltd.
+All Rights Reserved.
 
-为 OpenAN Portal 提供的观测中心插件（manifest v1.17.2）。顶部导航栏为「**可观测中心**」
-父菜单（下拉分组），下挂 2 个子菜单：
+SPDX-License-Identifier: Apache-2.0
 
-| 子菜单 | labelKey | order | 路由 | 内容 |
-|---|---|---|---|---|
-| 可观测中心 | `Observation Center` | 7 | `/observation` | **协作任务轨迹列表**（默认视图）→ 点开任务：左侧协作拓扑图 + 右侧三维度指标 |
-| 三方可观测 | `Third-party Observability` | 8 | `/observation/third-party` | 3 张组件大卡片：**Langfuse / Grafana / Prometheus（普罗米修斯）** |
+   Licensed under the Apache License, Version 2.0 (the "License"); you may
+   not use this file except in compliance with the License. You may obtain
+   a copy of the License at
 
-> 两个菜单项通过 `group: "Observation Center"` 折叠为门户 Header 的一个父菜单；
-> 插件 bundle 加载时会把中英文文案注册进门户 i18n（zh：可观测中心 / 三方可观测）。
-> 「三方可观测」菜单点击为门户内正常跳转；**点击卡片在新标签页打开对应组件页面**：
-> Langfuse → 自部署站点（9012）；Grafana / Prometheus 待接入，先前往官网
-> （grafana.com / prometheus.io），部署完成后把 `THIRD_PARTY_CARDS` 里的 `site`
-> 换成控制台地址即可。
+        http://www.apache.org/licenses/LICENSE-2.0
 
-## 可观测中心：协作任务轨迹列表 → 拓扑 + 三维度指标
+   Unless required by applicable law or agreed to in writing, software
+   distributed under the License is distributed on an "AS IS" BASIS, WITHOUT
+   WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the
+   License for the specific language governing permissions and limitations
+   under the License.
+-->
 
-列表视图：汇总卡片（任务总数 / 成功率 / 平均耗时 / 参与智能体）+ 搜索/状态筛选 +
-任务行（类型、参与智能体、开始时间、耗时、Span 数、状态）。点开任务进入详情：
+# OpenAN Portal Plugin: Observation Center
 
-- **左侧 · 协作拓扑图**：SVG 拓扑（协调智能体 → 参与智能体），边按 Trace Span 聚合——
-  消息流（SendMessage ×N · 均耗时）、流式回传（SendStreamingMessage-event，虚线）、
-  轮询（GetTask ×N）、异常节点/边标红；
-- **右侧 · 三维度观测指标**（Tab 切换）：
-  1. **A2A-T 消息** — 处理/发起消息数、平均消息耗时、流式事件、异常 span；
-     A2A 协议操作指标（`gen_ai.client.operation.duration`，SendMessage/GetTask…，单位 s）；
-     消息日志 `gen_ai.agent.a2at.message`（OpenSearch a2at-logs-v2 形态）；
-  2. **协作工作流** — 任务计数 `gen_ai.agent.a2at.task.count`、任务时长均值/P95
-     （`gen_ai.agent.a2at.task.duration` histogram·ms）、Span 数、轨迹瀑布图（Jaeger Trace）、
-     真实栈 PromQL 查询串；
-  3. **Agent** — 按智能体聚合：Span 数、处理消息、累计/平均耗时、负载占比
-     （Span 耗时份额）、异常计数 + 智能体活动区间条。
+<p align="center">
+  <a href="https://react.dev/"><img src="https://img.shields.io/badge/react-18-blue.svg" alt="React"></a>
+  <a href="https://vitejs.dev/"><img src="https://img.shields.io/badge/vite-5-green.svg" alt="Vite"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-Apache%202.0-orange.svg" alt="License"></a>
+</p>
 
-Langfuse 内嵌视图已按需求移除；Langfuse 仍可从「三方可观测」页面的 Langfuse 卡片
-「新窗口」直达（http://47.236.98.226:9012）。
+<p align="center">
+  <strong>Observability plugin for the OpenAN Portal: collaboration task traces × Metric / Trace / Log observation.</strong>
+</p>
 
-### 详情页信息架构（两层页签）
+<p align="center">
+  <a href="./README_zh.md">中文</a>
+</p>
 
-详情页：左侧协作拓扑图**默认折叠**为 46px 左侧竖条（竖排「协作拓扑图」标签 + 「»」
-展开按钮），点展开后占约 1/4 宽度（窄列）；窄屏下收起条转为横向。右侧为**顶层信号
-页签：Metric → Trace → Log → 数据信号字典**，每个信号页签内 **A2A-T 消息 /
-协作工作流 / Agent 三个维度区块直接纵向排布在同一页面**（维度区块带紫色标识头与说明）：
+---
 
-- **Metric**：顶部一行**采集信息**（周期 / 折线窗口 / 保留 / 数据源），下方按 **协作工作流 →
-  A2A-T 消息 → Agent** 三个维度区块分组展示全部 18 个指标卡片（区块头样式与 Log 页一致，
-  注明维度说明与指标数 消息 3 / 工作流 8 / Agent 7）。卡片含指标名 / 类型 / 单位 / 含义说明 +
-  **头部值**（有分解取最高项、否则平均值 / 累计值）+ 图表（有分解用竖向柱状图、
-  8 个 histogram 类信号有 le 累计桶分布）。图表数据由 `scripts/gen-mock-tasks.mjs` 的
-  `collection` + `charts`（`lines` 15 条 / `histograms` 8 组）按信号一一对应生成；
-- **Trace**：Span 挂接树（按 parentSpanID 父子嵌套 + 引导线，节点带类别徽章、
-  内联时间条、耗时/状态），**点击 Span 行任意位置或「属性」按钮查看全部 tags**（operation.name、
-  task_id、context_id、task.type/task.object、error.type 等），**每个 Span 可展开「关联日志」**，
-  点击日志行任意位置或「属性」按钮查看 log_attributes 芯片**（log.spanID 上下文关联）；
-  内联时间条、耗时/状态），节点带高亮 **spanID** 徽章（点击复制 ID 并同时选中该行）与**挂接的观测信号 ID 芯片**（gen_ai.agent.a2at.* 等，蓝色高亮可点击复制：根 Span 挂 task.duration/count、workflow.duration/count，SERVER Span 挂 substep/step.duration，流式 Span 挂 streaming.duration），每个 Span 的「**关联日志 N**」**默认展开**（可点收起，
-  log.spanID 上下文关联）；同一 Trace 贯穿消息 / 工作流 / Agent 三个维度；
-- **Log**（**三个维度区块与右侧属性查看器左右分栏、各自独立滚动**）：按维度区块展示日志（消息 `gen_ai.agent.a2at.message`；工作流
-  `gen_ai.agent.a2at.workflow / .step`；Agent `gen_ai.agent.a2at.agent / .substep`）；
-- **数据信号字典**：全部 18 个信号的定义与属性明细（OTel 名 + Prom 序列名、类型/单位、
-  **含义说明**、属性名 / OTel 全名 / 类型 / 必填 / 取值），按维度分组（消息 3 / 工作流 8 /
-  Agent 7）；采样值与图表见 Metric 页签。
+## Overview
 
-真实栈接入后注入 `window.__OPENAN_OBS_DATA_URL__` 切换实时数据。
+The Observation Center is the OpenAN Portal's observability plugin. It observes
+multi-agent collaboration through **collaboration task traces**:
 
-### 字体规范
+- **Task traces**: collaboration task list (summary cards / search / status
+  filtering) → task detail (collaboration topology on the left; Metric / Trace /
+  Log / Signal Dictionary tabs on the right);
+- **Three observation dimensions**: A2A-T Messages / Collaborative Workflow /
+  Agent dimension blocks run through the signal tabs, covering **18 A2A-T
+  signals** (10 message / 4 workflow / 4 agent);
+- **Third-party component entry cards**: self-hosted Langfuse (v4) / Grafana /
+  Prometheus sites.
 
-可观测界面所有文字（含图表坐标轴、图例、徽章、属性表、拓扑节点标签等 SVG 文字）
-字号一律 **≥ 12px**（拓扑 SVG 按渲染缩放做了补偿，渲染字号同样 ≥ 12px）。
+Real-time data is fetched from the **Observability Workflow Query Service**
+through a deployment-time configuration file; when unconfigured, the plugin
+falls back to built-in mock data — switching environments only replaces the
+config file, **neither code nor build artifacts change**.
 
-### 数据源与查询服务接入
+## Menus and Routes
 
-插件有两种数据源，**代码里不硬编码任何服务地址**，由运行时配置决定：
-
-| 数据源 | 触发条件 | 数据形状 |
+| Menu | Route | Content |
 |---|---|---|
-| 内置模拟数据 | 未配置查询服务地址 | `mock-collab-tasks.json`（`scripts/gen-mock-tasks.mjs` 构建时生成，consumer-smoke 方式） |
-| Observability Workflow Query Service | 配置了 `baseUrl` | OTLP `resourceSpans` / `LogRecord` + Prometheus range 序列 |
+| Observation Center (order 7) | `/observation` | Collaboration task trace list (default view) → task detail |
+| Third-party Observability (order 8) | `/observation/third-party` | Three component cards: Langfuse / Grafana / Prometheus |
 
-#### 配置方式（优先级从高到低）
+The two menu items collapse into one parent menu in the portal header via
+`group: "Observation Center"`; the plugin bundle registers both Chinese and
+English labels into the portal i18n at load time.
 
-**1. 部署期配置文件（推荐，换环境的标准方式）**
+## Features
 
-`plugins/observation-center/runtime-config.json` 随插件产物一起部署，但**不打进 bundle、不提交到仓库**
-（已加入 `.gitignore`，模板见 `runtime-config.template.json`）：
-
-```json
-{
-  "obsApi": {
-    "baseUrl": "https://<query-service-host>",
-    "timeoutMs": 20000,
-    "limit": 50
-  }
-}
-```
-
-插件按接口文档**直接调用查询服务**（浏览器 → `https://<query-service-host>/api/v1/observability/...`），
-不经门户转发。`baseUrl` 只填协议与主机，不含路径；插件自动拼接各接口路径。
-
-`baseUrl` 的取值：
-
-| 取值 | 含义 |
+| Category | Capability |
 |---|---|
-| `"https://<host>"` | 直连查询服务（**文档约定的方式**）。要求服务端证书有效且 CORS 放行门户来源 |
-| 省略 / 纯空白 | 未接入，回退到内置模拟数据 |
+| Collaboration task traces | Period dashboard (KPI deltas / type aggregation / trend charts) + execution list (status / automation filters) → detail: topology + three-dimension metrics |
+| Collaboration topology | SVG topology (coordinator agent → participating agents); edges aggregate per Trace Span: message flows, streaming callbacks (dashed), polling; errors in red |
+| Three-dimension metrics | A2A-T Messages / Collaborative Workflow / Agent dimension blocks; 18 signal cards (headline value + column charts / histogram cumulative buckets) |
+| Span tree | Nested by parentSpanID (derived from time ranges when absent); nodes carry kind badges, signal-ID chips, and expandable associated logs |
+| Dual data sources | Query-service live data (OTLP + Prometheus range) or built-in mock data (automatic fallback) |
+| Runtime configuration | Zero hardcoded addresses; 5-level configuration priority (URL params / globals / deployment-time file / legacy global / defaults) |
+| Third-party entry cards | Three cards open the self-hosted sites in a new tab; the "About ↗" footer link opens the component's official site |
 
-文件不存在（404）也表示未接入。换环境只需替换这个文件，**代码与构建产物都不用变**。
+## Quick Start
 
-```js
-// 2) URL 查询参数（优先级最高，用于临时切换、联调）
-//    /observation?obsApi=https://<query-service-host>&obsInsecure=1
+### Prerequisites
 
-// 3) 全局变量（门户侧注入，可覆盖配置文件）
-window.__OPENAN_OBS_API__ = {
-  baseUrl: 'https://<query-service-host>',   // 不含路径；插件自动拼接 /api/v1/observability/...
-  timeoutMs: 20000,                          // 可选
-  limit: 50,                                 // 可选，列表条数 1–100
-};
-
-// 4) 兼容旧配置：__OPENAN_OBS_DATA_URL__ 若不是 .json 地址，也当作查询服务 baseUrl
-```
-
-数据源在配置文件加载完成后才确定（加载期间顶部徽标显示「正在连接数据源…」）。
-
-#### 使用的接口
-
-| 用途 | 方法与路径 |
+| Component | Requirement |
 |---|---|
-| 健康检查 | `GET /api/observability/healthz` |
-| Workflow 列表 | `POST /api/v1/observability/workflows` |
-| Workflow 详情（含 PSOP） | `GET /api/v1/observability/workflows/{runId}` |
-| Trace | `POST /api/v1/observability/workflows/{runId}/trace` |
-| Log | `POST /api/v1/observability/workflows/{runId}/logs` |
-| Metric | `POST /api/v1/observability/workflows/{runId}/metrics` |
+| Node.js | 18+ |
+| OpenAN Portal | Deployed; plugin registration is preset in the portal's `bundled-plugins.json` |
 
-列表页只调列表接口；用户选中某个运行后，才并行拉取后 4 个接口组装详情。
-
-#### 代码结构
-
-```
-src/lib/config.js              运行时配置入口（读全局变量 / 查询参数），唯一知道"地址从哪来"的地方
-src/services/obs-api.js        纯 HTTP 客户端，只认 baseUrl；含 OTLP AnyValue 解码
-src/services/obs-adapter.js    纯函数：查询服务响应 → 视图模型（span 层级推导、日志分类、指标归并）
-src/services/metric-map.js     指标目录 ↔ 查询服务信号的名称映射 + 图表数据转换
-src/hooks/useCollabTasks.js    数据源 Hook：按是否配置自动选择 API / 模拟数据
-src/services/__tests__/        单测（对真实响应快照）与端到端测试
-```
-
-#### 适配层处理的真实数据特征（以实测为准，文档未写明）
-
-- **Span 没有 `parentSpanId`**：层级按时间区间推导。同一 service 可有两个 `a2at.workflow`
-  （外层编排 + 内层 PSOP 执行），被委托的子流程（另一 service）在时间上被主流程的某个步骤完整包住。
-- **日志没有 category / 可用时间戳 / 级别文本**：`timeUnixNano` 为 `"0"`、`severityText` 为空，
-  只有 `severityNumber`。类别由 `attributes.step / agent / skill` 推导，时间按所属 span 对齐。
-- **指标 `type` 为 null、`charts` 为 null**：类型从 Prometheus 名称后缀推导；图表由前端从 `series` 生成。
-- **数据点是 `[timestamp, "字符串值"]`**：Prometheus range 形态，值需解析为数字。
-- 目录中的 `*.duration` 对应服务的 histogram 三件套，均值 = `Σsum / Σcount`（按标签对齐）。
-
-#### 测试
+### Build and Deploy
 
 ```bash
-node src/services/__tests__/obs-adapter.test.mjs        # 单测：对真实响应快照，无需网络
-OBS_API_BASE=https://<host> node src/services/__tests__/obs-e2e.test.mjs   # 端到端：真实服务
-```
-
-#### 浏览器访问的前提（前端无法绕过）
-
-查询服务直连需满足：**有效的 HTTPS 证书**（不能过期或自签名）、**CORS 放行门户来源**。
-证书无效时浏览器会拒绝连接（`ERR_CERT_DATE_INVALID`），页面上会显示具体原因与排查建议。
-浏览器的证书校验**无法从前端绕过**——证书问题只能由服务端续签解决。
-
-连接失败时详情页会给出明确的原因提示。
-
-## Langfuse 地址
-
-默认指向 `http://47.236.98.226:9012`（阿里云服务器 nginx 反代 Langfuse Web；9010~9020 已在安全组放行）。
-如需覆盖，可在门户页面注入全局变量：
-
-```js
-window.__OPENAN_OBSERVATION_LANGFUSE_URL__ = 'http://<your-langfuse-host>:<port>';
-```
-
-## 三方可观测页面
-
-菜单点击为门户内正常跳转；**点击卡片在新标签页打开对应组件页面**：
-
-- **Langfuse**（开源 LLM 可观测平台，langfuse.com）— 状态「已接入」，点击卡片在
-  **新页面打开门户自部署 Langfuse 站点**（默认 `http://47.236.98.226:9012`）。
-- **Grafana**（开源可视化看板，grafana.com）— 状态「待接入」，点击卡片先前往官网；
-  部署完成后把卡片 `site` 换成控制台地址。
-- **Prometheus（普罗米修斯）**（开源指标采集/时序库/告警，prometheus.io）— 状态
-  「待接入」，点击卡片先前往官网；同上。
-
-品牌图标取自 Simple Icons 16.28.0（CC0，见 `src/brand-icons.js`）；Langfuse 卡片
-使用 Lucide flame 描边图标。
-
-## Langfuse 地址
-
-默认指向 `http://47.236.98.226:9012`（阿里云服务器 nginx 反代 Langfuse Web；9010~9020 已在安全组放行）。
-如需覆盖，可在门户页面注入全局变量：
-
-```js
-window.__OPENAN_OBSERVATION_LANGFUSE_URL__ = 'http://<your-langfuse-host>:<port>';
-```
-
-## 构建
-
-```bash
+git clone <repo-url>
+cd observability-center
 npm install
-npm run build:plugin     # 产物位于 dist-plugin/（index.js + index.css + plugin.manifest.json）
+npm run build:plugin
 ```
 
-## 部署（门户服务器）
+Build artifacts (`dist-plugin/`):
 
-1. 将 `dist-plugin/` 上传到门户站点 `/plugins/observation-center/`：
-   ```bash
-   ssh root@47.236.98.226 'mkdir -p /OpenA2A-T/openan-portal-frontend/plugins/observation-center'
-   scp dist-plugin/* root@47.236.98.226:/OpenA2A-T/openan-portal-frontend/plugins/observation-center/
-   ```
-2. 在门户主包 `assets/index-*.js` 的插件注册数组（`zu=[...]`）中追加：
-   ```js
-   {id:`observation-center`,mode:`bundle`,entry:`/plugins/observation-center`,enabled:!0}
-   ```
-3. 刷新门户页面，左侧菜单出现「指标观测」。
+| File | Description |
+|---|---|
+| `index.js` | UMD bundle, mounts `window.__OPENAN_PLUGIN__observation_center` |
+| `index.css` | Plugin styles |
+| `plugin.manifest.json` | Runtime metadata for the portal bundle-loader |
+| `mock-collab-tasks.json` | Built-in mock data (generated at build time by `scripts/gen-mock-tasks.mjs`) |
 
-## 依赖
+Copy every file from `dist-plugin/` to the portal's static directory
+`plugins/observation-center/` and refresh the portal page.
+`react` / `react-dom` / `@openan/portal-sdk` are build externals provided by the
+portal host and are not bundled.
 
-- Langfuse v2 自部署（本机 127.0.0.1:3000，nginx 9012 反代），PostgreSQL / ClickHouse / Redis 原生进程部署。
+### Verify
+
+| Check | Expected |
+|---|---|
+| Plugin loading | The "Observation Center" parent menu appears in the portal header |
+| Data source | With no query service configured, the toolbar badge reads "模拟数据 · SDK 存储形态" (mock data · SDK storage shape) |
+| Detail page | Opening any task renders the topology plus the four tabs |
+
+## Architecture
+
+```mermaid
+flowchart TB
+    subgraph portal["OpenAN Portal (host)"]
+        loader["bundle-loader<br/>reads plugin.manifest.json → loads index.js"]
+        host["Portal provides react / react-dom / OpenANPortalSDK<br/>(UMD externals)"]
+    end
+
+    subgraph plugin["observation-center plugin (UMD)"]
+        views["views / ui: task list · detail (topology + four tabs) · third-party cards"]
+        hook["hooks · useCollabTasks: data source selection (API / mock)"]
+        svc["services: obs-api → obs-adapter<br/>HTTP client + OTLP decoding + view models"]
+    end
+
+    loader --> plugin
+    host -.-> plugin
+    views --> hook
+    hook --> svc
+
+    svc -->|"runtime-config.json absent"| mock[("mock-collab-tasks.json<br/>built-in mock data")]
+    svc -->|"baseUrl configured<br/>/api/v1/observability/*"| qs["Observability Workflow<br/>Query Service"]
+    qs --> jaeger[("Jaeger · Trace")]
+    qs --> prom[("Prometheus · Metric")]
+    qs --> os[("OpenSearch · Log")]
+
+    views -.->|"card click · new tab"| third["Langfuse v4 / Grafana / Prometheus<br/>self-hosted sites"]
+```
+
+## Data Source and Runtime Configuration
+
+| Data source | Trigger | Shape |
+|---|---|---|
+| Observability Workflow Query Service | `baseUrl` configured | Browser connects directly to `/api/v1/observability/*` (OTLP `resourceSpans` / `LogRecord` + Prometheus range series) |
+| Built-in mock data | Not configured (file missing / omitted / blank) | `mock-collab-tasks.json` |
+
+Configuration priority (high → low):
+
+1. URL query parameters: `?obsApi=<host>&obsInsecure=1&obsLimit=<n>` (ad-hoc debugging)
+2. Global variable: `window.__OPENAN_OBS_API__ = { baseUrl, timeoutMs, limit }`
+3. Deployment-time configuration file: `plugins/observation-center/runtime-config.json` (**the standard way to switch environments**; not bundled, real values never committed; see `runtime-config.template.json` for the template)
+4. Legacy global variable: `window.__OPENAN_OBS_DATA_URL__` (non-`.json` addresses are treated as baseUrl)
+5. Built-in defaults (disabled → mock data)
+
+An empty-string `baseUrl` means same-origin with the portal (via the portal
+reverse proxy); a non-empty value means a direct connection. A direct browser
+connection requires a **valid server certificate** and **CORS allowing the
+portal origin** — certificate problems can only be fixed server-side; the
+frontend cannot bypass them. See the
+[User Guide](docs/en/Observation%20Center%20User%20Guide.md) for details.
+
+### Third-party component addresses
+
+| Component | Built-in default | Override |
+|---|---|---|
+| Langfuse (v4) | `http://1.92.124.203/langfuse/` | `window.__OPENAN_OBSERVATION_LANGFUSE_URL__` |
+| Grafana | `http://1.92.124.203/grafana/` | `window.__OPENAN_OBSERVATION_GRAFANA_URL__` |
+| Prometheus | `http://1.92.124.203/prometheus/` | `window.__OPENAN_OBSERVATION_PROMETHEUS_URL__` |
+
+Clicking a card opens the corresponding self-hosted site in a new tab; the
+"About ↗" footer link on each card opens the component's official site.
+
+## Documentation
+
+| Document | Description |
+|---|---|
+| [Overall Design (Chinese)](docs/DESIGN.md) | Architecture, data flow, and key design decisions |
+| [User Guide](docs/en/Observation%20Center%20User%20Guide.md) | Features, startup, runtime configuration, operating steps, FAQ |
+| [API Reference](docs/en/Observation%20Center%20API%20Reference.md) | Query-service interface contract, response formats, the 18-signal dictionary appendix |
+| [Development Guide](docs/en/Observation%20Center%20Development%20Guide.md) | Code layering, measured adapter conventions, mock data, tests |
+| [Build and Deployment](docs/en/Observation%20Center%20Build%20and%20Deployment.md) | Build artifacts, portal integration, environment switching, troubleshooting |
+| [MAINTAINERS.md](MAINTAINERS.md) | Maintainer list |
+
+> Chinese documentation: [README_zh.md](README_zh.md) and [docs/zh/](docs/zh/).
+
+## License
+
+This project is licensed under the **Apache License 2.0**. See [LICENSE](LICENSE)
+for details.
