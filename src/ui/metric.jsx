@@ -1,6 +1,6 @@
 import React from 'react';
 import { AGENT_LABELS, DIM_NOTES, DIM_TAB_ORDER, DIM_TABS } from '../lib/constants';
-import { METRIC_GROUPS } from '../metric-catalog';
+import { METRIC_GROUPS } from '../metric-catalog.generated';
 import { agentStats, fmtMs, fmtValue, shortAttrKey } from '../lib/format';
 import { MetricColumns, PromHistogram } from '../ui/charts';
 import { AttrChip, DimensionBlock } from './common';

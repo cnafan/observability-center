@@ -22,7 +22,7 @@
  *   format     unit s→decimals:2；count/sum 形态→integerTicks；token→千分位
  *
  * fail-loud（exit 1）：.vendor 缺失或工作区脏（yaml 被手改）、zh/en 结构不一致、
- *   overlay 引用未知指标、prom 序列名冲突、未知 unit / 指标类型、推导类目为空。
+ *   overlay 引用未知指标或字段名/类型不合法、prom 序列名冲突、未知 unit / 指标类型、推导类目为空。
  *   HEAD 与 lock 不一致降级为警告（lock 陈旧是 demo 仓库流程问题，产物头部按实际 HEAD 溯源）。
  *
  * 用法：npm run gen:catalog。SDK 升级流程：bootstrap.ps1 更新 .vendor → 重跑本命令 → 提交 diff。
@@ -95,6 +95,28 @@ function resolveAttr(file, table, key) {
         values: def?.values?.length ? def.values : null,
         valueRange: def?.value_range ?? '',
     };
+}
+
+/** overlay 卡片子键白名单（键名 → 期望类型）；未知键 / 类型不符 fail，防拼写错误静默吞掉覆盖。 */
+const OVERLAY_CARD_KEYS = {
+    category: 'array',
+    caption: 'string',
+    merge: 'boolean',
+    dynamicCategory: 'boolean',
+};
+
+/** 校验 overlay 单条：顶层只允许 desc / card，card 子键只允许白名单。 */
+function validateOverlayEntry(name, ov) {
+    for (const k of Object.keys(ov)) {
+        if (k !== 'desc' && k !== 'card') fail(`overlay[${name}] 未知字段 ${k}（合法字段：desc / card）`);
+    }
+    if (ov.desc !== undefined && typeof ov.desc !== 'string') fail(`overlay[${name}].desc 类型应为 string，实际 ${typeof ov.desc}`);
+    for (const [k, v] of Object.entries(ov.card || {})) {
+        const expect = OVERLAY_CARD_KEYS[k];
+        if (!expect) fail(`overlay[${name}].card 未知字段 ${k}（合法：${Object.keys(OVERLAY_CARD_KEYS).join(' / ')}）`);
+        const actual = Array.isArray(v) ? 'array' : typeof v;
+        if (actual !== expect) fail(`overlay[${name}].card.${k} 类型应为 ${expect}，实际 ${actual}`);
+    }
 }
 
 /** 顶层属性表 zh/en 一致性（键集合 / otel_name / type；value_range 与 description 文案除外）。 */
@@ -209,6 +231,7 @@ for (const { file, dim } of FILES) {
         }
 
         const ov = overlay[name] || {};
+        validateOverlayEntry(name, ov);
         const entry = {
             name,
             prom,

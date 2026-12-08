@@ -1,5 +1,5 @@
 /**
- * 指标目录（metric-catalog.js）与查询服务 signals 的对应关系。
+ * 指标目录（metric-catalog.generated.js）与查询服务 signals 的对应关系。
  *
  * 目录里的 *.duration 项用的是 `_avg` 后缀（录制时导出的聚合值），查询服务不直接返回它，
  * 而是返回 OTLP histogram 三件套 `<base>_count / <base>_sum / <base>_bucket`。
