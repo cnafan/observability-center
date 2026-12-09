@@ -36,6 +36,23 @@ Portal[OpenAN Portal 插件] -->|POST /api/v1/observability/workflows| Query[Obs
 | `POST` | `/api/v1/observability/workflows/{runId}/trace` | 查询 OTLP Trace |
 | `POST` | `/api/v1/observability/workflows/{runId}/logs` | 查询 OTLP Log |
 | `POST` | `/api/v1/observability/workflows/{runId}/metrics` | 查询 Workflow Metric |
+| `POST` | `/api/v1/observability/metrics/window` | 查询服务级累计指标的时间窗口 |
+
+服务级接口示例：
+
+```json
+{"service":"complaint-waimo","metric":"workflowCount","from":"2026-12-08T01:00:00Z","to":"2026-12-08T02:00:00Z"}
+```
+
+`metric` 可以使用现有目录中的 Counter 名称，或 Histogram 前缀，例如 `workflowDuration`。也可以填写 Prometheus 指标名，并增加 `type: "counter"`、`"histogram"` 或 `"gauge"`；Counter 名称以 `_total` 结尾，Histogram 名称不包含 `_sum`、`_count`、`_bucket` 后缀。通用查询需要 Collector 提供类型和单位标签，缺失或冲突时不会计算为完整数值。
+
+通用查询使用 Prometheus 中的实际名称；OTLP 写入时可能按单位添加后缀，例如 Gauge `queue_depth` 的单位为 `1` 时，本地 Prometheus 3.7.3 将其转换为 `queue_depth_ratio`。
+
+窗口为 `(from,to]`，最长 24 小时，最多回看一小时寻找基线。Counter 和 Histogram 按业务标签分组并分别计算每个实例和累计周期；Histogram 返回 `count`、`sum`、`average` 和累计 `buckets`。Gauge 按实例返回窗口内最后一个样本及其时间，不自动对实例求和，也不保证该值仍然是当前值。缺失身份、起点或基线、重置、分量不一致时，受影响组的值为 `null`。空结果不会被转换成零。非单调 Sum、Delta 和原生 Histogram 尚未实现对应查询语义。
+
+`quality.status` 当前始终为 `incomplete`：服务端无法证明进程最后的指标已成功送达。即使结果有数值，也只是已观测样本的贡献；`sampled_boundary` 表示窗口边界按采样估算。旧数据缺少 `instance` 或 `otel_start_ns` 时也无法计算完整值。数据源查询失败时返回 `sourceStatus.metric.status=unavailable`。窗口查询不会改变现有 run 接口或 Portal。
+
+查询假设 Prometheus 使用 `service_name` 标签，且 SDK 自动设置实例身份，Collector 以保留字段 `otel_start_ns`、`otel_metric_kind` 和 `otel_metric_unit` 写入累计起点、类型及单位。Java SDK local-storage 的 `compose.metrics-window.yaml` 提供隔离验证配置。调用方必须在可信环境中使用此接口；它不提供租户隔离或鉴权。一次查询限制 20,000 条序列及 200,000 个样本，超过限制返回 400；这些限制在读取 Prometheus 响应后检查，不是存储端内存保护。
 
 详情响应保留 `sourceStatus` 字段：`ready`、`empty`、`unavailable` 或 `partial`。只有三类查询均成功且数据完整时，Workflow 详情的 `partial` 为 `false`。
 
