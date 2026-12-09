@@ -832,8 +832,8 @@ html.dark .obs-task-action-biz:hover { background: rgba(59, 130, 246, 0.18); }
     margin-bottom: 12px;
 }
 
-.obs-dimblock-name { font-size: 14px; font-weight: 800; }
-.obs-dimblock-note { font-size: 12px; opacity: 0.6; }
+.obs-dimblock-name { font-size: 16px; font-weight: 800; }
+.obs-dimblock-note { font-size: 14px; opacity: 0.6; }
 html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 
 .obs-biz-kpi-sub {
@@ -862,7 +862,7 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 
 .obs-panel-title h3 {
     margin: 0;
-    font-size: 13px;
+    font-size: 15px;
     font-weight: 800;
 }
 
@@ -875,34 +875,37 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 .obs-biz-grid .obs-panel { margin-top: 0; }
 
 /* ── 总览：按工作流类型（左）与期内趋势（右） ──
-   双列时两张卡片等高：行高只由右侧的趋势卡片决定，左卡片撑满这一行，
-   表格内容放不下时在表格区域内部滚动。
-   实现要点：双列时左列高度记为 0，行高只由右卡片决定，左列再以 min-height 跟齐该行高。
-   双列的最小宽度取 520px：再窄时涨跌标签会折行、行高变大，少量数据也会超出右卡片高度而出现滚动条，
-   因此宽度不足时改为上下堆叠（此时左卡片不限高）。 */
-.obs-type-trend { container-type: inline-size; grid-template-columns: repeat(auto-fit, minmax(min(520px, 100%), 1fr)); }
+    宽度足够时左右两列按 2 : 1 分配，两张卡片等高：行高只由右侧的趋势卡片决定，
+    左卡片撑满这一行，表格内容放不下时在表格区域内部滚动。
+    实现要点：双列时左列高度记为 0，行高只由右卡片决定，左列再以 min-height 跟齐该行高。
+    外层容器只用来判断宽度（网格不能查询自己的宽度），宽度不足时改为上下堆叠，此时左卡片不限高。 */
+.obs-type-trend-wrap { container-type: inline-size; }
+.obs-type-trend { grid-template-columns: 1fr; }
 
 .obs-type-panel { display: flex; flex-direction: column; }
 .obs-type-panel > .obs-panel-title,
 .obs-type-panel > .obs-panel-note { flex: 0 0 auto; }
 .obs-type-scroll { flex: 0 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 
-/* 类型表：固定列宽（工作流类型 16%，其余均分），内容随列宽换行，任何宽度下都不出现横向滚动条 */
+/* 类型表：各列按百分比分配宽度（工作流类型 30%，其余五列各 14%），内容随列宽换行，任何宽度下都不出现横向滚动条 */
 .obs-biz-table.obs-type-table { table-layout: fixed; }
 .obs-biz-table.obs-type-table th,
-.obs-biz-table.obs-type-table td { padding: 6px 4px; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
-.obs-biz-table.obs-type-table th:first-child { width: 16%; }
-.obs-biz-table.obs-type-table th:first-child,
-.obs-biz-table.obs-type-table td:first-child { padding-left: 0; }
-.obs-biz-table.obs-type-table th:last-child,
-.obs-biz-table.obs-type-table td:last-child { padding-right: 0; }
+.obs-biz-table.obs-type-table td { padding: 6px 10px; white-space: normal; overflow-wrap: anywhere; overflow: hidden; }
+.obs-biz-table.obs-type-table th:nth-child(1) { width: 30%; }
+.obs-biz-table.obs-type-table th:nth-child(2),
+.obs-biz-table.obs-type-table th:nth-child(3),
+.obs-biz-table.obs-type-table th:nth-child(4),
+.obs-biz-table.obs-type-table th:nth-child(5),
+.obs-biz-table.obs-type-table th:nth-child(6) { width: 14%; }
 .obs-type-table td:not(:first-child) .obs-cell-main { white-space: nowrap; }
 .obs-biz-table.obs-type-table .obs-pill { padding: 2px 5px; font-size: 11px; white-space: normal; text-align: center; max-width: 100%; }
 
-/* 与上面 minmax(min(520px, 100%), 1fr) 对应：容器宽度 ≥ 520px × 2 + 12px 间距时才是双列。
+/* 容器宽度 ≥ 1320px 时才是双列：按 2 : 1 分配后，趋势卡片至少有约 430px，
+   才能并排放下四个趋势图及其横轴刻度。
    双列时行高只由右侧趋势卡片决定；左卡片撑满这一行，与趋势卡片等高，
    内容放不下时在表格区域内部滚动，底部说明始终贴在卡片下沿。 */
-@container (min-width: 1052px) {
+@container (min-width: 1320px) {
+    .obs-type-trend { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
     .obs-type-col { height: 0; min-height: 100%; display: flex; flex-direction: column; }
     .obs-type-col > .obs-type-panel { flex: 1 1 auto; min-height: 0; }
     .obs-type-col > .obs-type-panel > .obs-type-scroll { flex: 1 1 auto; }
@@ -2074,7 +2077,7 @@ html.dark .obs-topo-node-sub { fill: rgba(180, 180, 180, 0.95); }
 
 .obs-dim-tab {
     padding: 7px 14px;
-    font-size: 13px;
+    font-size: 16px;
     font-weight: 700;
     border-radius: 10px;
     border: 1px solid rgba(127, 127, 127, 0.3);
@@ -2109,7 +2112,7 @@ html.dark .obs-topo-node-sub { fill: rgba(180, 180, 180, 0.95); }
     margin-bottom: 14px;
 }
 
-.obs-dimblock-name { font-size: 14px; font-weight: 800; }
+.obs-dimblock-name { font-size: 16px; font-weight: 800; }
 
 html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 

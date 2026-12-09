@@ -320,12 +320,10 @@ function DeltaPill({ cur, prev, unit, good, showPrev = true, prevFmt = (v) => fm
     );
 }
 
-export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, onReload }) {
+export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, onReload, periodType, periodKey, onPeriodTypeChange, onPeriodKeyChange }) {
     const [statusFilter, setStatusFilter] = useState('all');
     const [typeFilter, setTypeFilter] = useState('all');
     const [autoFilter, setAutoFilter] = useState('all');
-    const [periodType, setPeriodType] = useState('day');
-    const [periodKey, setPeriodKey] = useState('');
     // 执行列表的排序：{ key: 列, dir: asc | desc }；null 表示按接口返回的顺序
     const [sort, setSort] = useState(null);
     const { widths, onHandlePointerDown, onHandlePointerMove, onHandlePointerUp, resetColumn, resetAll } =
@@ -413,10 +411,10 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                 <div className="obs-list-tools">
                     <div className="obs-filter">
                         {PERIOD_TYPES.map((pt) => (
-                            <button key={pt.key} type="button" className={`obs-filter-btn ${periodType === pt.key ? 'obs-filter-btn-active' : ''}`} onClick={() => { setPeriodType(pt.key); const ps = buildPeriods(allTasks, pt.key, t); setPeriodKey(ps[0]?.key || ''); }}>{t(pt.labelKey)}</button>
+                            <button key={pt.key} type="button" className={`obs-filter-btn ${periodType === pt.key ? 'obs-filter-btn-active' : ''}`} onClick={() => onPeriodTypeChange(pt.key, buildPeriods(allTasks, pt.key, t)[0]?.key || '')}>{t(pt.labelKey)}</button>
                         ))}
                     </div>
-                    <select className="obs-select" value={periodKey} onChange={(e) => setPeriodKey(e.target.value)}>
+                    <select className="obs-select" value={currentPeriod.key} onChange={(e) => onPeriodKeyChange(e.target.value)}>
                         {periods.map((p) => <option key={p.key} value={p.key}>{p.label}{p.done ? '' : t('ov.periodInProgress')}</option>)}
                     </select>
                     <div className="obs-list-tools" style={{ margin: 0, gap: '8px' }}>
@@ -437,6 +435,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                     <BizKpi label={t('ov.kpi.tokenCost')} value={fmtInt(cur.perWfToken)} sub={<DeltaPill cur={cur.perWfToken} prev={prev.perWfToken} unit="pct" good="down" />} />
                 </div>
 
+                <div className="obs-type-trend-wrap">
                 <div className="obs-biz-grid obs-type-trend">
                     <div className="obs-type-col">
                     <div className="obs-panel obs-type-panel">
@@ -464,7 +463,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                     const p = tt.prev;
                                     return (
                                         <tr key={tt.key} className={`selectable ${typeFilter === tt.key ? 'selected' : ''}`} onClick={() => setTypeFilter(tt.key)}>
-                                            <td><div className="obs-cell-main">{tt.name}</div><div className="obs-cell-sub obs-prom-mono">{tt.key}</div></td>
+                                            <td><div className="obs-cell-main">{tt.name}</div></td>
                                             <td className="num"><div className="obs-cell-main">{fmtInt(tt.total)}</div><DeltaPill cur={tt.total} prev={p.total} good="neutral" showPrev={false} /></td>
                                             <td className="num"><div className="obs-cell-main" style={{ color: tt.successRate === 100 ? '#16a34a' : (tt.total && tt.successRate < 100 ? '#dc2626' : '') }}>{tt.successRate.toFixed(1)}%</div><DeltaPill cur={tt.successRate} prev={p.successRate} unit="pp" good="up" showPrev={false} /></td>
                                             <td className="num"><div className="obs-cell-main">{tt.automationRate.toFixed(1)}%</div><DeltaPill cur={tt.automationRate} prev={p.automationRate} unit="pp" good="up" showPrev={false} /></td>
@@ -508,6 +507,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                             </div>
                         </div>
                     </div>
+                </div>
                 </div>
 
                 <div className="obs-panel">
