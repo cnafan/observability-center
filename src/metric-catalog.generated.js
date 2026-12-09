@@ -46,6 +46,16 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "workflow",
+                    "row": "gen_ai_agent_a2at_workflow_type",
+                    "status": "gen_ai_agent_a2at_workflow_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_workflow_type",
+                        "gen_ai_agent_a2at_workflow_status",
+                        "gen_ai_agent_a2at_workflow_automated"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -101,6 +111,16 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "workflow",
+                    "row": "gen_ai_agent_a2at_workflow_type",
+                    "status": "gen_ai_agent_a2at_workflow_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_workflow_type",
+                        "gen_ai_agent_a2at_workflow_status",
+                        "gen_ai_agent_a2at_workflow_automated"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -150,6 +170,15 @@ export const METRIC_GROUPS = [
                         "required": true
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_name",
+                    "status": "gen_ai_agent_a2at_workflow_step_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_workflow_step_status",
+                        "gen_ai_agent_name"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -200,6 +229,15 @@ export const METRIC_GROUPS = [
                         "required": true
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_name",
+                    "status": "gen_ai_agent_a2at_workflow_step_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_workflow_step_status",
+                        "gen_ai_agent_name"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -256,6 +294,16 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_a2a_operation_name",
+                    "status": null,
+                    "dropdowns": [
+                        "gen_ai_agent_a2a_operation_name",
+                        "gen_ai_system",
+                        "error_type"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -302,6 +350,16 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_a2a_operation_name",
+                    "status": null,
+                    "dropdowns": [
+                        "gen_ai_agent_a2a_operation_name",
+                        "gen_ai_system",
+                        "error_type"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -359,6 +417,16 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_a2at_task_type",
+                    "status": "gen_ai_agent_a2at_task_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_task_type",
+                        "gen_ai_agent_a2at_task_object",
+                        "gen_ai_agent_a2at_task_status"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -414,6 +482,16 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_a2at_task_type",
+                    "status": "gen_ai_agent_a2at_task_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_task_type",
+                        "gen_ai_agent_a2at_task_object",
+                        "gen_ai_agent_a2at_task_status"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -468,6 +546,15 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_a2at_negotiation_id",
+                    "status": "gen_ai_agent_a2at_negotiation_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_negotiation_id",
+                        "gen_ai_agent_a2at_negotiation_result"
+                    ]
+                },
                 "card": {
                     "shape": "sum",
                     "category": [
@@ -508,6 +595,14 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": null,
+                    "status": "gen_ai_agent_a2at_negotiation_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_negotiation_result"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -559,6 +654,15 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_a2at_notification_topic",
+                    "status": "gen_ai_agent_a2at_notification_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_notification_topic",
+                        "gen_ai_agent_a2at_notification_result"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -612,6 +716,15 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_a2at_authorization_policy_operation_type",
+                    "status": "gen_ai_agent_a2at_authorization_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_authorization_policy_operation_type",
+                        "gen_ai_agent_a2at_authorization_result"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -660,6 +773,15 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_a2at_authorization_policy_operation_type",
+                    "status": "gen_ai_agent_a2at_authorization_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_authorization_policy_operation_type",
+                        "gen_ai_agent_a2at_authorization_result"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -708,6 +830,15 @@ export const METRIC_GROUPS = [
                         ]
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_a2at_authorization_policy_operation_type",
+                    "status": "gen_ai_agent_a2at_authorization_result",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_authorization_policy_operation_type",
+                        "gen_ai_agent_a2at_authorization_result"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -763,6 +894,15 @@ export const METRIC_GROUPS = [
                         "required": true
                     }
                 ],
+                "views": {
+                    "class": "histogram",
+                    "row": "gen_ai_agent_name",
+                    "status": "gen_ai_agent_a2at_substep_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_substep_status",
+                        "gen_ai_agent_name"
+                    ]
+                },
                 "card": {
                     "shape": "duration",
                     "category": [
@@ -813,6 +953,15 @@ export const METRIC_GROUPS = [
                         "required": true
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_agent_name",
+                    "status": "gen_ai_agent_a2at_substep_status",
+                    "dropdowns": [
+                        "gen_ai_agent_a2at_substep_status",
+                        "gen_ai_agent_name"
+                    ]
+                },
                 "card": {
                     "shape": "count",
                     "category": [
@@ -875,6 +1024,18 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_operation_name",
+                    "status": null,
+                    "dropdowns": [
+                        "gen_ai_operation_name",
+                        "gen_ai_provider_name",
+                        "gen_ai_token_modality",
+                        "gen_ai_agent_name",
+                        "gen_ai_request_model"
+                    ]
+                },
                 "card": {
                     "shape": "value",
                     "category": [
@@ -933,6 +1094,18 @@ export const METRIC_GROUPS = [
                         "required": false
                     }
                 ],
+                "views": {
+                    "class": "count",
+                    "row": "gen_ai_operation_name",
+                    "status": null,
+                    "dropdowns": [
+                        "gen_ai_operation_name",
+                        "gen_ai_provider_name",
+                        "gen_ai_token_modality",
+                        "gen_ai_agent_name",
+                        "gen_ai_request_model"
+                    ]
+                },
                 "card": {
                     "shape": "value",
                     "category": [

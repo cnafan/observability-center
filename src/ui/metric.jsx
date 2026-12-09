@@ -6,6 +6,7 @@ import { PromHistogram } from './charts';
 import { AttrChip, DimensionBlock } from './common';
 import { SignalValueList } from './dict';
 import { SpecMetricCard } from './finalized-metric-cards';
+import { MetricViewsCard } from './metric-views';
 import { agentLabel, dimLabel, dimNote, metricDesc, t } from '../i18n';
 
 export function MetricContent({ dim, task, charts }) {
@@ -139,7 +140,10 @@ export function MetricContent({ dim, task, charts }) {
  * 定稿卡片组件退役）；模拟数据模式直取 dataset 图表与本任务采样值。
  */
 function MetricCard({ metric, task, usingApi, dataset }) {
-    if (usingApi) return <SpecMetricCard metric={metric} task={task} />;
+    // API 模式：三分类视图（views spec 驱动，docs/指标展示设计.md §4）；无 views 的旧指标兜底原卡片
+    if (usingApi) {
+        return metric.views ? <MetricViewsCard metric={metric} task={task} /> : <SpecMetricCard metric={metric} task={task} />;
+    }
     const hist = dataset?.charts?.histograms?.[metric.name] || null;
     const vals = (task.signals || []).filter((s) => s.metric === metric.name).flatMap((s) => s.samples || []);
     const headline = vals.length ? fmtValue(metric.unit, vals[vals.length - 1].value, t) : null;

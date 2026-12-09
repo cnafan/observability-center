@@ -20,6 +20,12 @@
  *   status     allowed 中 key 以 status / result 结尾的属性 → tooltip / 堆叠维度
  *   failedValues  状态属性 value_range 枚举 − 成功词表（count 形态红色失败段判定）
  *   format     unit s→decimals:2；count/sum 形态→integerTicks；token→千分位
+ *   views      三分类展示 spec（docs/指标展示设计.md §4/§5）：
+ *     class       workflow 信号族（gen_ai.agent.a2at.workflow.*）→'workflow'（trace 判根单值）；
+ *                 其余 histogram→'histogram'（三 tab）；counter→'count'（维度角色分配）
+ *     row         allowed 第一个非状态属性（prom label；negotiation.count 全是状态属性→null，柱状图）
+ *     status      同 card.status（prom label；无→null，histogram 的 Tab2 缺省、count 单色）
+ *     dropdowns   allowed 全列表（prom label；定义里有几个维度就有几个下拉框，缺数据 label 运行时占位）
  *
  * fail-loud（exit 1）：.vendor 缺失或工作区脏（yaml 被手改）、zh/en 结构不一致、
  *   overlay 引用未知指标或字段名/类型不合法、prom 序列名冲突、未知 unit / 指标类型、推导类目为空。
@@ -232,6 +238,15 @@ for (const { file, dim } of FILES) {
 
         const ov = overlay[name] || {};
         validateOverlayEntry(name, ov);
+        // views 推导（三分类展示 spec；规则只管初始布局，正确性由交互自由度兜底，见设计文档 §4.3）
+        const viewsClass = name.startsWith('gen_ai.agent.a2at.workflow.')
+            ? 'workflow'
+            : (type === 'histogram' ? 'histogram' : 'count');
+        const rowAttr = attrs.find((a) => !isStatusKey(a.key)) ?? null;
+        if (viewsClass !== 'workflow' && !rowAttr) {
+            warn(`${file}: 指标 ${name} allowed 全是状态属性（行维度为空，count 柱状图形态）`);
+        }
+
         const entry = {
             name,
             prom,
@@ -250,6 +265,12 @@ for (const { file, dim } of FILES) {
                     ...(values.length ? { values } : {}),
                 };
             }),
+            views: {
+                class: viewsClass,
+                row: rowAttr ? promLabel(rowAttr.otel) : null,
+                status: statusAttr ? promLabel(statusAttr.otel) : null,
+                dropdowns: attrs.map((a) => promLabel(a.otel)),
+            },
             card: {
                 shape,
                 category: derivedCategory,

@@ -244,3 +244,69 @@ export async function fetchMetricRows(client, runId, metric) {
         splits: statusSplits(card, groupEntries),
     }, collectLabelValues(groupEntries))).sort(byCategory);
 }
+
+/* ---------------- native 直方图数据层（三分类展示，docs/指标展示设计.md §3/§4） ---------------- */
+
+/**
+ * native 直方图取数：按 prom 基名从 run 快照取 series，解析最后一个 histogram 样本。
+ * 12-08 起整条直方图单序列（native），count/sum/buckets 都在 series 的 histograms 字段；
+ * classic _sum/_count/_bucket 序列已不存在（勿再拼后缀名取数）。
+ * 返回每序列 { m: labels, count, sum, buckets: [{ lower, upper, count }] }；空序列 → []。
+ */
+export async function fetchMetricHistograms(client, runId, metric) {
+    const series = await fetchSeries(client, runId, metric.prom);
+    const out = [];
+    for (const r of series) {
+        const samples = r?.histograms;
+        if (!Array.isArray(samples) || !samples.length) continue;
+        const h = samples[samples.length - 1][1] || {};
+        const buckets = (h.buckets || [])
+            .map((b) => ({ lower: Number(b[1]), upper: Number(b[2]), count: Number(b[3]) }))
+            .filter((b) => Number.isFinite(b.lower) && b.lower > 0
+                && Number.isFinite(b.upper) && Number.isFinite(b.count) && b.count > 0);
+        out.push({ m: r.metric || {}, count: Number(h.count) || 0, sum: Number(h.sum) || 0, buckets });
+    }
+    return out;
+}
+
+/** counter 序列直读（count 类角色分配用）：每序列 { m, value }，空/非有限值剔除。 */
+export async function fetchMetricSeries(client, runId, metric) {
+    const series = await fetchSeries(client, runId, metric.prom);
+    const out = [];
+    for (const r of series) {
+        const v = lastValue(r);
+        if (v == null) continue;
+        out.push({ m: r.metric || {}, value: v });
+    }
+    return out;
+}
+
+/**
+ * native 桶 → 统一显示网格（min-scale 归并，设计 §4.2）。
+ * 格宽 = 全部桶 log2 宽度的最大值（= 最粗流的单桶宽；scale 每流自适应、实测同 run 内
+ * 5 与 8 并存）。网格嵌套（2^(k/32)=2^(8k/256)）→ 细桶完整落在唯一粗格内，
+ * floor(log2(lower)/格宽) 归格为无损合并。fixedWidth 传入时用全局格宽（跨组同网格）。
+ * bucketsList: [{lower,upper,count}][]；返回 { width, cells: Map(idx→count) }（idx 升序遍历）。
+ */
+export function bucketGridCells(bucketsList, fixedWidth) {
+    const all = [];
+    for (const list of bucketsList) for (const b of list || []) all.push(b);
+    if (!all.length) return { width: fixedWidth || 0, cells: new Map() };
+    let width = fixedWidth ?? 0;
+    if (fixedWidth == null) {
+        for (const b of all) width = Math.max(width, Math.log2(b.upper / b.lower));
+    }
+    const cells = new Map();
+    if (!(width > 0)) {
+        for (const b of all) cells.set(b.lower, (cells.get(b.lower) || 0) + b.count);
+        return { width: 0, cells };
+    }
+    for (const b of all) {
+        const idx = Math.floor(Math.log2(b.lower) / width);
+        cells.set(idx, (cells.get(idx) || 0) + b.count);
+    }
+    return { width, cells };
+}
+
+/** 网格 idx → 显示下边界（width=0 时 idx 即数值本身）。 */
+export const gridLower = (idx, width) => (width > 0 ? Math.pow(2, idx * width) : idx);
