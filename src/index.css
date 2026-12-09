@@ -515,15 +515,15 @@ html.dark .obs-select, html.dark .obs-select option { background: #18181b; color
     min-width: 860px;
 }
 
-/* 列表容器是唯一的 grid：列轨道在这里统一定义并跨所有行取最大内容宽。
-   每一行通过 subgrid 继承同一套轨道——表头和数据行因此天然对齐，
-   max-content 会同时考虑表头文字与各数据行内容。 */
+/* 列表容器是唯一的 grid：各列按百分比分配宽度（列宽由 task-list.jsx 生成，列间距在这里定义）。
+   每一行通过 subgrid 继承同一套轨道——表头和数据行因此天然对齐。
+   百分比列宽需要足够的表格宽度才能放下各列的内容，宽度不足时横向滚动。 */
 .obs-task-list {
     display: grid;
     grid-template-columns: minmax(150px, 1fr) max-content minmax(130px, 1fr) max-content max-content max-content max-content minmax(20px, max-content);
     column-gap: 8px;
     row-gap: 2px;
-    min-width: 720px;
+    min-width: 1100px;
 }
 
 /* 跳转箭头列：subgrid 下固定 px 轨道会被内容压扁，这里保证最小可视宽度 */
@@ -564,15 +564,22 @@ html.dark .obs-select, html.dark .obs-select option { background: #18181b; color
 
 .obs-task-title { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 
-.obs-task-title .obs-task-name, .obs-task-title .obs-task-run { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 工作流名称在列宽内换行；下方的运行编号保持单行省略 */
+.obs-task-title .obs-task-name { white-space: normal; overflow-wrap: anywhere; }
+
+.obs-task-title .obs-task-run { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .obs-task-row > .obs-type-tag, .obs-task-row > .obs-task-agents, .obs-task-row > .obs-task-time, .obs-task-row > .obs-task-dur, .obs-task-row > .obs-task-spans { min-width: 0; }
 
 /* 窄视口：列表最小宽不足时横向滚动，不挤压列 */
 .obs-task-scroll { overflow-x: auto; }
 
-/* 类型胶囊：限制在自身列内，文字绝不溢出到相邻列 */
-.obs-task-row > .obs-type-tag { overflow: hidden; text-overflow: ellipsis; justify-self: start; max-width: 100%; }
+/* 状态、类型两列与自动化列一致：胶囊按文字宽度显示，不随列宽拉伸或折行；放不下时单行省略，完整内容见悬停提示。
+   box-sizing 让最大宽度把内边距和边框也算进去，胶囊不会越出自己的列。 */
+.obs-task-row > .obs-pill, .obs-task-row > .obs-type-tag { justify-self: start; box-sizing: border-box; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 操作列吸收列表的剩余宽度，按钮和表头文字靠右对齐 */
+.obs-task-row > .obs-task-actions, .obs-task-head > .obs-task-head-cell:last-child { justify-self: end; }
 
 /* ── 可拖拽列宽 ─────────────────────────────────────────────
    表头单元格保持为普通 grid 项（不要改成 flex）：
@@ -586,6 +593,13 @@ html.dark .obs-select, html.dark .obs-select option { background: #18181b; color
 }
 
 .obs-task-head-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 可排序的表头文字：点击排序，右侧箭头指示方向；列宽拖动手柄是同级元素，互不影响 */
+.obs-task-sortable { cursor: pointer; user-select: none; }
+
+.obs-task-sortable:hover, .obs-task-sortable.active { color: #2563eb; }
+
+.obs-task-sortable.active .sort-hint { opacity: 1; }
 
 .obs-col-resizer {
     position: absolute;
@@ -650,7 +664,7 @@ html.dark .obs-col-resizer:active { background: rgba(59, 130, 246, 0.22); }
 
 /* 强制溢出保护：任何列的文字都不得越出自己的单元格 */
 .obs-task-row > *:not(.obs-task-go) { min-width: 0 !important; max-width: 100%; }
-.obs-task-row > .obs-task-agents, .obs-task-row > .obs-task-time, .obs-task-row > .obs-task-dur, .obs-task-row > .obs-task-spans, .obs-task-row > .obs-type-tag {
+.obs-task-row > .obs-task-agents, .obs-task-row > .obs-task-time, .obs-task-row > .obs-task-dur, .obs-task-row > .obs-task-spans {
     overflow: hidden !important; text-overflow: ellipsis; white-space: nowrap;
 }
 .obs-task-row > .obs-task-time em { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -861,7 +875,8 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 .obs-biz-grid .obs-panel { margin-top: 0; }
 
 /* ── 总览：按工作流类型（左）与期内趋势（右） ──
-   左卡片高度随表格数据自适应，只有超过右卡片高度时才在表格区域滚动。
+   双列时两张卡片等高：行高只由右侧的趋势卡片决定，左卡片撑满这一行，
+   表格内容放不下时在表格区域内部滚动。
    实现要点：双列时左列高度记为 0，行高只由右卡片决定，左列再以 min-height 跟齐该行高。
    双列的最小宽度取 520px：再窄时涨跌标签会折行、行高变大，少量数据也会超出右卡片高度而出现滚动条，
    因此宽度不足时改为上下堆叠（此时左卡片不限高）。 */
@@ -884,10 +899,13 @@ html.dark .obs-dimblock-head { background: rgba(99, 102, 241, 0.18); }
 .obs-type-table td:not(:first-child) .obs-cell-main { white-space: nowrap; }
 .obs-biz-table.obs-type-table .obs-pill { padding: 2px 5px; font-size: 11px; white-space: normal; text-align: center; max-width: 100%; }
 
-/* 与上面 minmax(min(520px, 100%), 1fr) 对应：容器宽度 ≥ 520px × 2 + 12px 间距时才是双列 */
+/* 与上面 minmax(min(520px, 100%), 1fr) 对应：容器宽度 ≥ 520px × 2 + 12px 间距时才是双列。
+   双列时行高只由右侧趋势卡片决定；左卡片撑满这一行，与趋势卡片等高，
+   内容放不下时在表格区域内部滚动，底部说明始终贴在卡片下沿。 */
 @container (min-width: 1052px) {
     .obs-type-col { height: 0; min-height: 100%; display: flex; flex-direction: column; }
-    .obs-type-col > .obs-type-panel { flex: 0 1 auto; min-height: 0; }
+    .obs-type-col > .obs-type-panel { flex: 1 1 auto; min-height: 0; }
+    .obs-type-col > .obs-type-panel > .obs-type-scroll { flex: 1 1 auto; }
 }
 
 /* ── Agent 执行指标：各 Agent 明细 ─── */
