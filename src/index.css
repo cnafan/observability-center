@@ -1877,7 +1877,11 @@ html.dark .obs-logline-sel { background: rgba(59, 130, 246, 0.18) !important; }
     word-break: break-all;
 }
 html.dark .obs-logbody-text { background: rgba(127, 127, 127, 0.12); border-color: rgba(127, 127, 127, 0.24); }
-.obs-logbody-toggle { margin-top: 6px; }
+.obs-clip-toggle { margin-top: 6px; }
+
+/* 属性值折叠：与 .obs-logbody-clip 同一 max-height 阈值（inspector.jsx 的 CLIP_MAX_PX） */
+.obs-attrval-clip { max-height: 200px; overflow: hidden; white-space: pre-wrap; }
+.obs-attrval-clip-open { max-height: none; }
 
 .obs-span-attrs {
     margin: 4px 0 10px;
@@ -1886,7 +1890,11 @@ html.dark .obs-logbody-text { background: rgba(127, 127, 127, 0.12); border-colo
     background: rgba(127, 127, 127, 0.08);
 }
 
-.obs-span-attrtable { width: 100%; font-size: 12px; border-collapse: collapse; }
+/* fixed 布局：属性名列定宽，值列吃剩余空间，避免长值把名字列挤窄 */
+.obs-span-attrtable { width: 100%; font-size: 12px; border-collapse: collapse; table-layout: fixed; }
+
+.obs-span-attrtable th:first-child,
+.obs-span-attrtable td:first-child { width: 40%; }
 
 .obs-span-attrtable td {
     padding: 4px 8px;
@@ -2541,6 +2549,26 @@ html.dark .obs-pill-token {
     color: #a5b4fc;
     background: rgba(99, 102, 241, 0.15);
     border-color: rgba(99, 102, 241, 0.25);
+}
+
+/* ========== Extension Pill (Span 行内标签：A2A-T 扩展名，取值 task-t / negotiation-t / notification-t / authorization-t) ========== */
+
+.obs-pill-ext {
+    font-size: 11px;
+    font-weight: 600;
+    color: #7c3aed;
+    background: rgba(124, 58, 237, 0.1);
+    border: 1px solid rgba(124, 58, 237, 0.2);
+    border-radius: 4px;
+    padding: 0 6px;
+    white-space: nowrap;
+    cursor: default;
+}
+
+html.dark .obs-pill-ext {
+    color: #c4b5fd;
+    background: rgba(124, 58, 237, 0.15);
+    border-color: rgba(124, 58, 237, 0.25);
 }
 
 /* ---------------- 三分类指标视图（ui/metric-views.jsx，docs/指标展示设计.md §4） ---------------- */
