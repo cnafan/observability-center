@@ -213,6 +213,7 @@ output; a non-zero exit code means failure):
 node src/services/__tests__/obs-adapter.test.mjs          # adapter: hierarchy derivation / log categorization / metric aggregation
 node src/services/__tests__/metric-availability.test.mjs  # catalog ↔ query-service signal availability
 node src/services/__tests__/prom-rows.test.mjs            # fetchMetricRows: row structure and ordering for the 4 shapes
+node src/services/__tests__/count-grid.test.mjs           # count views: cascade narrowing and row/column aggregation
 node src/lib/__tests__/config.test.mjs                    # configuration priority and normalize semantics
 node src/lib/__tests__/token-attrs.test.mjs               # span attribute utilities
 

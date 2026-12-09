@@ -26,9 +26,13 @@ for (const r of roots) {
 }
 
 // 断言：恰好 1 个根 = WAIMO_Package（3115ms）；2 个 Transport 嵌套被正确排除
+// 根 workflow 还必须带 workflow.type tag（WorkflowBody 根值匹配键）与 status tag（仅记录：
+// 其值为 span 生命周期 running，与指标序列的终态 status 标签不同源，不作匹配键）。
 const wfCount = spans.filter((s) => s.tags['gen_ai.agent.a2at.workflow.name']).length;
 const rootOk = roots.length === 1
     && roots[0].tags['gen_ai.agent.a2at.workflow.name'].endsWith('WAIMO_Package')
+    && !!roots[0].tags['gen_ai.agent.a2at.workflow.type']
+    && typeof roots[0].tags['gen_ai.agent.a2at.workflow.status'] === 'string'
     && Math.abs(roots[0].durationMs - 3115) < 5;
 console.log(`\nworkflow span 总数 = ${wfCount}（期望 3：1 根 + 2 嵌套）`);
-console.log(`断言（1 根 · WAIMO · ~3115ms）→ ${rootOk ? 'PASS' : 'FAIL'}`);
+console.log(`断言（1 根 · WAIMO · type/status tag 在位 · ~3115ms）→ ${rootOk ? 'PASS' : 'FAIL'}`);

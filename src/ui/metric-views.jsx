@@ -7,6 +7,10 @@ import {
     fetchMetricSeries,
     bucketGridCells,
     gridLower,
+    MISSING,
+    dimValue,
+    cascadePool,
+    countGrid,
 } from '../services/prom-query';
 import { rootWorkflowSpans } from '../lib/span';
 import { metricDesc, t } from '../i18n';
@@ -19,13 +23,11 @@ import { metricDesc, t } from '../i18n';
  * 数据源：run 快照（prom-query loadRunSnapshot，run 窗口直读，12-08 起 native 单序列）。
  */
 
-const MISSING = '__missing__';
 const STATUS_BLUE = '#2563eb';
 const STATUS_RED = '#dc2626';
 const STATUS_AMBER = '#d97706';
 
 /** 维度取值（label 缺失 → MISSING，展示为「（无值）」占位，设计 §7）。 */
-const dimValue = (m, label) => String((m || {})[label] ?? MISSING);
 const displayValue = (v) => (v === MISSING ? t('rs.mv.noValue') : v);
 
 /** 类目标签截断（同 finalized-metric-cards 口径：len ≤ 9 原样，否则头 2 … 尾 6）。 */
@@ -126,22 +128,13 @@ function TabBar({ tabs, active, onChange }) {
 /**
  * 级联下拉（Tab3 / count 筛选角色共用）：按 dims 顺序取值域，前面选择过滤后面选项，
  * 默认取联动后第一个值（避免维度相关时空切片，设计 §4.2）。
- * 返回 { selects: [{ label, values, value }], effective: { [label]: value }, set(label, value), filtered }。
+ * 纯逻辑在 prom-query 的 cascadePool（供单测锚定）；dims 只传筛选维度。
  */
-function useCascade(entries, dims, deps) {
+function useCascade(entries, dims) {
     const [userSel, setUserSel] = useState({});
-    const effective = {};
-    const selects = [];
-    let pool = entries;
-    for (const label of dims) {
-        const values = [...new Set(pool.map((e) => dimValue(e.m, label)))].sort();
-        const chosen = values.includes(userSel[label]) ? userSel[label] : values[0];
-        effective[label] = chosen;
-        selects.push({ label, values, value: chosen });
-        pool = pool.filter((e) => dimValue(e.m, label) === chosen);
-    }
+    const { domains, filtered } = cascadePool(entries, dims, userSel);
     const set = (label, value) => setUserSel((s) => ({ ...s, [label]: value }));
-    return { selects, effective, set, filtered: pool };
+    return { selects: domains, set, filtered };
 }
 
 /** 分组直方图柱（Tab2 / Tab3 复用）：每网格列一组，组内按系列并排，柱顶标计数（0 不标）。
@@ -387,22 +380,10 @@ function CountViewsCard({ metric, task }) {
 }
 
 function CountBody({ rows, metric, rowLabel, colLabel, filterLabels, roles, setRole }) {
-    const { selects, set, filtered } = useCascade(rows, [...filterLabels, rowLabel, colLabel].filter(Boolean));
-    // 有效切片：筛选角色全部收敛后，按行 / 列聚合本体值
-    const [rowKeys, colKeys, cellMap, rowTotals] = useMemo(() => {
-        const rowKeys = [...new Set(filtered.map((e) => (rowLabel ? dimValue(e.m, rowLabel) : MISSING)))].sort();
-        const colKeys = colLabel ? [...new Set(filtered.map((e) => dimValue(e.m, colLabel)))].sort() : [null];
-        const cellMap = new Map();
-        const rowTotals = new Map();
-        for (const e of filtered) {
-            const rk = rowLabel ? dimValue(e.m, rowLabel) : MISSING;
-            const ck = colLabel ? dimValue(e.m, colLabel) : null;
-            const key = `${rk}|${ck}`;
-            cellMap.set(key, (cellMap.get(key) || 0) + e.value);
-            rowTotals.set(rk, (rowTotals.get(rk) || 0) + e.value);
-        }
-        return [rowKeys, colKeys, cellMap, rowTotals];
-    }, [filtered, rowLabel, colLabel]);
+    // 级联只收敛筛选维度——行/列维度取值域完整保留（热力图/柱状形态切换的前提，设计 §4.3）
+    const { selects, set, filtered } = useCascade(rows, filterLabels);
+    // 有效切片：筛选角色收敛后，按行 / 列聚合本体值
+    const { rowKeys, colKeys, cellMap, rowTotals } = useMemo(() => countGrid(filtered, rowLabel, colLabel), [filtered, rowLabel, colLabel]);
     const maxCell = Math.max(1, ...[...cellMap.values()]);
     return (
         <div className="obs-mv-panel">
@@ -417,7 +398,7 @@ function CountBody({ rows, metric, rowLabel, colLabel, filterLabels, roles, setR
                         </select>
                     </label>
                 ))}
-                {selects.filter((s) => roles[s.label] === 'filter').map((s) => (
+                {selects.map((s) => (
                     <label key={s.label} className="obs-mv-filter">
                         <span className="obs-mv-filter-label" title={s.label}>{truncLabel(s.label)}=</span>
                         <select value={s.value} onChange={(e) => set(s.label, e.target.value)}>
@@ -479,6 +460,9 @@ function CountBody({ rows, metric, rowLabel, colLabel, filterLabels, roles, setR
 const WF_TYPE_TAG = 'gen_ai.agent.a2at.workflow.type';
 const WF_TYPE_LABEL = 'gen_ai_agent_a2at_workflow_type';
 
+/** series 标签字典序键（根值匹配的确定性排序，服务端返回顺序不构成契约）。 */
+const labelKey = (m) => Object.entries(m || {}).map(([k, v]) => `${k}=${v}`).sort().join('|');
+
 function WorkflowViewsCard({ metric, task }) {
     const isDuration = metric.type === 'histogram';
     const state = useRunMetric(task, (client, runId) => (isDuration
@@ -496,16 +480,27 @@ function WorkflowBody({ rows, metric, spans }) {
     const roots = rootWorkflowSpans(spans);
     const isDuration = metric.type === 'histogram';
     if (!roots.length) return <div className="obs-sig-none">{t('rs.mv.noRoot')}</div>;
+    const sortedRows = [...rows].sort((a, b) => {
+        const ka = labelKey(a.m), kb = labelKey(b.m);
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+    });
     return roots.map((root) => {
         const rootType = String(root.tags[WF_TYPE_TAG] ?? '');
-        const hit = rows.find((r) => String((r.m || {})[WF_TYPE_LABEL] ?? '') === rootType);
-        // duration：根 series 单观测（count=1）→ sum 即根时长；count：本体值即次数。
+        // type 候选全部纳入聚合。span 的 workflow.status 是生命周期值（running），
+        // 与序列的终态 status 标签不同源，不能作精确匹配键（run trace 实测验证）。
+        const candidates = sortedRows.filter((r) => String((r.m || {})[WF_TYPE_LABEL] ?? '') === rootType);
+        // duration：候选聚合 Σsum/Σcount（单 series 单观测时即本体值）；count：本体值求和。
         // 本体无对应 series 时用根 span 时长兜底（设计 §4.1 第 5 条）。
-        const fromSpan = !hit;
-        const value = isDuration
-            ? (hit ? (hit.count === 1 ? hit.sum : (hit.count ? hit.sum / hit.count : null)) : root.durationMs)
-            : (hit ? hit.value : 1);
-        const dims = hit ? hit.m : {};
+        const fromSpan = !candidates.length;
+        let value;
+        if (isDuration) {
+            const count = candidates.reduce((a, r) => a + (r.count || 0), 0);
+            const sum = candidates.reduce((a, r) => a + (r.sum || 0), 0);
+            value = count ? sum / count : root.durationMs;
+        } else {
+            value = candidates.length ? candidates.reduce((a, r) => a + (r.value || 0), 0) : 1;
+        }
+        const dims = candidates[0]?.m || {};
         return (
             <div key={root.spanID} className="obs-mv-panel">
                 <div className="obs-mv-root-head">

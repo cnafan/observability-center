@@ -310,3 +310,40 @@ export function bucketGridCells(bucketsList, fixedWidth) {
 
 /** 网格 idx → 显示下边界（width=0 时 idx 即数值本身）。 */
 export const gridLower = (idx, width) => (width > 0 ? Math.pow(2, idx * width) : idx);
+
+/* ---------------- count 视图聚合（三分类 CountBody 纯逻辑，供单测锚定） ---------------- */
+
+/** 维度取值：label 缺失 → MISSING 占位（展示层同一口径）。 */
+export const MISSING = '__missing__';
+export const dimValue = (m, label) => String((m || {})[label] ?? MISSING);
+
+/** 级联收敛：按 dims 顺序取值域并逐维过滤（userSel 失效时取联动后第一个值）。
+ *  dims 只传筛选维度——行/列维度不参与收敛，取值域完整保留（设计 §4.3，热力图形态的前提）。 */
+export function cascadePool(entries, dims, userSel = {}) {
+    const domains = [];
+    let pool = entries;
+    for (const label of dims) {
+        const values = [...new Set(pool.map((e) => dimValue(e.m, label)))].sort();
+        const chosen = values.includes(userSel[label]) ? userSel[label] : values[0];
+        domains.push({ label, values, value: chosen });
+        pool = pool.filter((e) => dimValue(e.m, label) === chosen);
+    }
+    return { domains, filtered: pool };
+}
+
+/** count 网格：级联切片上按行/列维度聚合本体值。
+ *  rowLabel 缺省 → 单行（MISSING）；colLabel 缺省 → colKeys=[null]（柱状图分支）。 */
+export function countGrid(filtered, rowLabel, colLabel) {
+    const rowKeys = [...new Set(filtered.map((e) => (rowLabel ? dimValue(e.m, rowLabel) : MISSING)))].sort();
+    const colKeys = colLabel ? [...new Set(filtered.map((e) => dimValue(e.m, colLabel)))].sort() : [null];
+    const cellMap = new Map();
+    const rowTotals = new Map();
+    for (const e of filtered) {
+        const rk = rowLabel ? dimValue(e.m, rowLabel) : MISSING;
+        const ck = colLabel ? dimValue(e.m, colLabel) : null;
+        const key = `${rk}|${ck}`;
+        cellMap.set(key, (cellMap.get(key) || 0) + e.value);
+        rowTotals.set(rk, (rowTotals.get(rk) || 0) + e.value);
+    }
+    return { rowKeys, colKeys, cellMap, rowTotals };
+}

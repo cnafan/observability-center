@@ -412,7 +412,7 @@ export const en = {
     'rs.d.th.metric': 'Metric / Prometheus series',
     'rs.d.th.type': 'Type · Unit',
     'rs.d.th.attributes': 'Attributes',
-    'rs.d.histogramSuffix': ' (_bucket / _sum / _count)',
+    'rs.d.histogramSuffix': ' (native histogram, single series)',
     'rs.d.meaning': 'Meaning: ',
     'rs.d.histogram': 'Histogram',
     'rs.d.counter': 'Counter',

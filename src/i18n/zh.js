@@ -412,7 +412,7 @@ export const zh = {
     'rs.d.th.metric': '指标 / Prometheus 序列',
     'rs.d.th.type': '类型 · 单位',
     'rs.d.th.attributes': '属性信息',
-    'rs.d.histogramSuffix': '（_bucket / _sum / _count）',
+    'rs.d.histogramSuffix': '（native 直方图，单序列）',
     'rs.d.meaning': '含义：',
     'rs.d.histogram': '直方图',
     'rs.d.counter': '计数器',
