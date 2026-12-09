@@ -250,28 +250,35 @@ function A2ATTab({ task, biz }) {
         <>
         <DimBlock name={t('bv.a2at.title')} note={t('bv.a2at.note')}>
             <div className="obs-biz-kpis">
-                <BizKpi label={t('bv.a2at.messages')} value={total} />
+                <BizKpi label={t('bv.a2at.messages')} value={total} sub={groups.map((g) => `${t(g.titleKey)} ${g.items.length}`).join(' · ')} />
                 <BizKpi label={t('bv.a2at.messageSuccessRate')} value={total ? `${Math.round(((total - failedCount) / total) * 100)}%` : '—'} cls={failedCount ? 'err' : 'ok'} sub={total ? `${total - failedCount}/${total}` : ''} />
                 <BizKpi label={t('bv.a2at.negotiationRounds')} value={rounds} />
                 <BizKpi label={t('bv.a2at.messageTokens')} value={fmtInt(tokIn + tokOut)} sub={t('bv.a2at.messageTokensSub', { input: fmtInt(tokIn), output: fmtInt(tokOut) })} />
             </div>
-            <div className="obs-biz-grid obs-type-cards">
+            {/* 四类 A2A-T 扩展：数量作为卡片数值，成功率、失败数、token（协商另加平均轮数）作为数值下方的一行小字；
+                失败数只显示数量本身，为 0 时是绿色，不为 0 时是红色 */}
+            <div className="obs-biz-kpis">
                 {groups.map((g) => {
                     const gn = g.items.length;
                     const gf = g.items.filter(g.fail).length;
-                    const title = t(g.titleKey);
+                    const tok = g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0);
+                    const tail = [
+                        `${t('bv.a2at.tokenUsage')} ${fmtInt(tok)}`,
+                        ...(g.key === 'negotiation' ? [`${t('bv.a2at.avgRounds')} ${gn ? (rounds / gn).toFixed(1) : '—'}`] : []),
+                    ].join(' · ');
                     return (
-                        <div className="obs-biz-kpi" key={g.key}>
-                            <div className="obs-type-card-head">
-                                <span className="obs-type-card-title">{title}</span>
-                                <span className={`obs-pill ${gn ? (gf ? 'obs-pill-err' : 'obs-pill-ok') : 'obs-pill-neutral'}`}>{gn ? `${Math.round(((gn - gf) / gn) * 100)}%` : '—'}</span>
-                            </div>
-                            <div className="obs-type-card-rows">
-                                <div><span className="obs-list-hint">{t(g.failLabelKey)}</span> <b>{gf}</b> / {gn}</div>
-                                <div><span className="obs-list-hint">{t('bv.a2at.tokenUsage')}</span> <b>{fmtInt(g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0))}</b></div>
-                                {g.key === 'negotiation' && <div><span className="obs-list-hint">{t('bv.a2at.avgRounds')}</span> <b>{gn ? (rounds / gn).toFixed(1) : '—'}</b></div>}
-                            </div>
-                        </div>
+                        <BizKpi
+                            key={g.key}
+                            label={t(g.titleKey)}
+                            value={gn}
+                            sub={(
+                                <span>
+                                    {`${t(g.rateLabelKey)} ${gn ? `${Math.round(((gn - gf) / gn) * 100)}%` : '—'} · ${t(g.failLabelKey)} `}
+                                    <b style={{ color: gf ? '#dc2626' : '#16a34a' }}>{gf}</b>
+                                    {` · ${tail}`}
+                                </span>
+                            )}
+                        />
                     );
                 })}
             </div>
