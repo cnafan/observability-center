@@ -266,12 +266,26 @@ class WorkflowRepository:
         start, end = self._metric_window(task, query)
         services = "|".join(task["metricServiceNames"])
         labels = 'service_name=~"%s"' % services
+        instances = set()
+        if task.get("traceId"):
+            try:
+                payload = self._request_json(self.jaeger_url + "/api/v3/traces/" + task["traceId"])
+                for resource in payload.get("result", {}).get("resourceSpans", []):
+                    for attribute in resource.get("resource", {}).get("attributes", []):
+                        if attribute.get("key") == "service.instance.id":
+                            value = attribute.get("value", {}).get("stringValue")
+                            if value:
+                                instances.add(value)
+            except SourceUnavailable:
+                pass
         signals = []
         requested = query.get("metric")
         for key, metric in self.METRICS.items():
             if requested and requested != key and requested != metric:
                 continue
             result = self._prom_query_range(metric + "{" + labels + "}", start, end, query.get("step", "15s"))
+            if instances and any(item.get("metric", {}).get("instance") for item in result):
+                result = [item for item in result if item.get("metric", {}).get("instance") in instances]
             signals.append({"name": key, "metric": metric, "unit": self._unit_of(metric),
                             "series": result})
         has_metric = any(signal["series"] for signal in signals)

@@ -38,6 +38,19 @@ class StorageQueryTests(unittest.TestCase):
         self.assertEqual(out["summary"]["workflowDuration"]["avg"], 150.0)
         self.assertEqual(out["summary"]["workflowDuration"]["unit"], "ms")
 
+    def test_metrics_use_trace_instances_to_exclude_adjacent_runs(self):
+        task = {"runId": "run-1", "workflowId": "w", "traceId": "abc", "spanCount": 1,
+                "startedAt": "2026-11-28T00:00:00Z", "durationMs": 1000, "metricServiceNames": ["svc"]}
+        trace = {"result": {"resourceSpans": [{"resource": {"attributes": [
+            {"key": "service.instance.id", "value": {"stringValue": "this-run"}}]}}]}}
+        rows = [{"metric": {"instance": "this-run"}, "values": [[1, "1"]]},
+                {"metric": {"instance": "other-run"}, "values": [[1, "99"]]}]
+        with patch.object(self.repo, "_request_json", return_value=trace), \
+                patch.object(self.repo, "_prom_query_range", return_value=rows):
+            result = self.repo.metrics(task, {"metric": "workflowCount"})
+        self.assertEqual(result["signals"][0]["series"], rows[:1])
+        self.assertEqual(result["summary"]["workflowCount"], 1)
+
     def test_trace_id_requires_exact_log_match_and_no_nearest_trace_guess(self):
         requests = []
         def request(url, body=None):
