@@ -2560,3 +2560,39 @@ html.dark .obs-pill-token {
     background: rgba(99, 102, 241, 0.15);
     border-color: rgba(99, 102, 241, 0.25);
 }
+
+/* ---------------- 三分类指标视图（ui/metric-views.jsx，docs/指标展示设计.md §4） ---------------- */
+
+.obs-mv-tabs { display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid rgba(127, 127, 127, 0.35); }
+.obs-mv-tab { border: none; background: none; padding: 4px 10px; font-size: 12px; color: rgba(127, 127, 127, 0.95); cursor: pointer; border-bottom: 2px solid transparent; }
+.obs-mv-tab-on { border-bottom-color: #2563eb; font-weight: 600; }
+.obs-mv-tabbody { height: 240px; overflow: auto; }
+.obs-mv-panel { margin-top: 8px; }
+.obs-mv-note { font-size: 11px; color: rgba(127, 127, 127, 0.8); margin-bottom: 6px; }
+.obs-mv-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.obs-mv-table th, .obs-mv-table td { border: 1px solid rgba(127, 127, 127, 0.35); padding: 3px 6px; text-align: center; }
+.obs-mv-table th { background: rgba(127, 127, 127, 0.12); font-weight: 500; color: rgba(127, 127, 127, 0.95); border-bottom: 1px solid rgba(127, 127, 127, 0.45); }
+.obs-mv-rowhead { text-align: left !important; }
+.obs-mv-cell { font-variant-numeric: tabular-nums; }
+.obs-mv-zero { color: rgba(127, 127, 127, 0.6); }
+.obs-mv-bars { display: flex; align-items: flex-end; gap: 2px; padding: 8px 4px 0; overflow-x: auto; }
+.obs-mv-barcol { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.obs-mv-bargroup { display: flex; align-items: flex-end; gap: 1px; height: 72px; }
+.obs-mv-bar { width: 12px; border-radius: 2px 2px 0 0; min-height: 2px; }
+.obs-mv-barlabel { font-size: 10px; color: rgba(127, 127, 127, 0.9); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obs-mv-legend { display: flex; gap: 10px; margin-top: 6px; font-size: 11px; color: rgba(127, 127, 127, 0.95); flex-wrap: wrap; }
+.obs-mv-legend-item { display: inline-flex; align-items: center; gap: 4px; }
+.obs-mv-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.obs-mv-filters { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-bottom: 8px; }
+.obs-mv-filter { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.obs-mv-filter-label { color: rgba(127, 127, 127, 0.95); }
+.obs-mv-filter select { font-size: 12px; border: 1px solid rgba(127, 127, 127, 0.45); border-radius: 4px; padding: 1px 4px; max-width: 180px; background: transparent; color: inherit; }
+.obs-mv-root-head { display: flex; align-items: baseline; gap: 8px; }
+.obs-mv-root-value { font-size: 20px; font-weight: 600; }
+.obs-mv-root-src { font-size: 11px; color: rgba(127, 127, 127, 0.8); margin-left: 4px; }
+.obs-mv-attrs { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
+.obs-mv-attr { display: flex; gap: 8px; font-size: 12px; }
+.obs-mv-attr-k { color: rgba(127, 127, 127, 0.95); font-family: monospace; }
+.obs-mv-scroll { overflow-x: auto; }
+.obs-mv-barwrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; }
+.obs-mv-bar-num { font-size: 10px; line-height: 1; font-variant-numeric: tabular-nums; }
