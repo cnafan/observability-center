@@ -18,6 +18,7 @@
 """Application service for workflow observability queries."""
 
 from .repository import SourceUnavailable
+from .window_metrics import query_window
 
 
 class WorkflowQueryService:
@@ -97,6 +98,14 @@ class WorkflowQueryService:
 
     def get_metrics(self, identifier, query):
         return self.signal(identifier, query, self.repository.metrics, "metric")
+
+    def get_metric_window(self, query):
+        try:
+            return query_window(self.repository, query)
+        except SourceUnavailable as error:
+            return {"scope": "service", "partial": True, "groups": [],
+                    "sourceStatus": {"metric": {"status": "unavailable"}},
+                    "error": {"code": "SOURCE_UNAVAILABLE", "message": str(error)}}
 
     def signal(self, identifier, query, method, source):
         task = self.repository.find(identifier)
