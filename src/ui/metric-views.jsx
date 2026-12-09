@@ -13,6 +13,7 @@ import {
     countGrid,
 } from '../services/prom-query';
 import { rootWorkflowSpans } from '../lib/span';
+import { niceMax, unitLabel } from '../lib/format';
 import { metricDesc, t } from '../i18n';
 
 /**
@@ -68,13 +69,6 @@ function statusColor(value, metric, statusLabel) {
     const known = attr?.values;
     if (Array.isArray(known) && known.length && !known.includes(value)) return STATUS_AMBER;
     return STATUS_BLUE;
-}
-
-/** count 柱图 y 轴单位：目录 unit 为空串 → 次数（发生次数语义）；{round}/{token} 是 i18n 占位符 → 映射成 轮 / token；其余原样。 */
-function countUnitLabel(unit) {
-    if (unit === '{round}') return t('rs.mv.unitRound');
-    if (unit === '{token}') return 'token';
-    return unit || t('rs.mv.yUnit');
 }
 
 /* ---------------- 取数状态机（同 finalized-metric-cards 口径） ---------------- */
@@ -147,22 +141,13 @@ function useCascade(entries, dims) {
 /** 柱图绘图区高度（px）：柱高与网格线共用同一标度映射。 */
 const PLOT_H = 60;
 
-/** nice 档位：向上取到 1/2/5×10^n（网格线刻度上限，留头部空间）。 */
-function niceMax(v) {
-    if (v <= 5) return 5;
-    const exp = Math.pow(10, Math.floor(Math.log10(v)));
-    for (const m of [1, 2, 5, 10]) {
-        if (m * exp >= v) return m * exp;
-    }
-    return 10 * exp;
-}
-
 /** 柱高（px）：按 scaleMax 比例映射到绘图区（与网格线同一标度），0 值 2px 占位。 */
 const barHeight = (c, scaleMax) => (c > 0 ? Math.max(2, Math.round((c / scaleMax) * (PLOT_H - 2))) : 2);
 
-/** 水平网格线 + 刻度：0 / 半档 / 满档，线高按 scaleMax 比例（主题无关半透明），yUnit 为顶部轴单位。 */
+/** 水平网格线 + 刻度：0 / 半档 / 满档，线高按 scaleMax 比例（主题无关半透明），yUnit 为顶部轴单位。
+ *  半档不取整（标度 5 时显示 2.5），三条线间距均匀、位置与标签自洽。 */
 function GridLines({ scaleMax, yUnit }) {
-    const ticks = [0, Math.round(scaleMax / 2), scaleMax];
+    const ticks = [0, scaleMax / 2, scaleMax];
     return (
         <div className="obs-mv-grid">
             {yUnit && <span className="obs-mv-gridunit">{yUnit}</span>}
@@ -279,7 +264,7 @@ function HeatTab({ rows, metric }) {
             <table className="obs-mv-table">
                     <thead>
                         <tr>
-                            <th className="obs-mv-rowhead">{t('rs.mv.rowHead')}{metric.unit || ''}</th>
+                            <th className="obs-mv-rowhead">{t('rs.mv.rowHead')}{unitLabel(metric.unit, t)}</th>
                             {colIdxs.map((i) => <th key={i}>{bucketHeader(gridLower(i, width))}</th>)}
                             <th>{t('rs.mv.total')}</th>
                         </tr>
@@ -329,11 +314,11 @@ function StatusTab({ rows, metric }) {
     if (!colIdxs.length) return <div className="obs-sig-none">{t('rs.mv.noBuckets')}</div>;
     const columns = colIdxs.map((idx) => {
         const label = bucketHeader(gridLower(idx, width));
-        return { id: idx, label, title: `[${label} ${metric.unit || ''} …]` };
+        return { id: idx, label, title: `[${label} ${unitLabel(metric.unit, t)} …]` };
     });
     return (
         <div className="obs-mv-panel">
-            <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={metric.unit} />
+            <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={unitLabel(metric.unit, t)} />
             <Legend items={series.map((s) => ({ key: s.key, color: s.color }))} />
         </div>
     );
@@ -361,7 +346,7 @@ function FilterTab({ rows, metric }) {
     }, [filtered, width]);
     const columns = colIdxs.map((idx) => {
         const label = bucketHeader(gridLower(idx, width));
-        return { id: idx, label, title: `[${label} ${metric.unit || ''} …]` };
+        return { id: idx, label, title: `[${label} ${unitLabel(metric.unit, t)} …]` };
     });
     return (
         <div className="obs-mv-panel">
@@ -377,7 +362,7 @@ function FilterTab({ rows, metric }) {
             </div>
             {colIdxs.length ? (
                 <>
-                    <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={metric.unit} />
+                    <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={unitLabel(metric.unit, t)} />
                     <Legend items={series.map((s) => ({ key: s.key, color: s.color }))} />
                 </>
             ) : <div className="obs-sig-none">{t('rs.mv.emptySlice')}</div>}
@@ -492,7 +477,7 @@ function CountBody({ rows, metric, rowLabel, colLabel, filterLabels, roles, setR
                         title: `${displayValue(rk)} · ${rowTotals.get(rk) || 0}`,
                     }))}
                     series={[{ key: '', color: STATUS_BLUE, cells: rowTotals }]}
-                    yUnit={countUnitLabel(metric.unit)}
+                    yUnit={unitLabel(metric.unit, t) || t('rs.mv.yUnit')}
                 />
             )}
         </div>

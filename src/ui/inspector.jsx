@@ -12,12 +12,13 @@ import {
     isTokenCardKey,
 } from '../lib/token-attrs';
 import { ATTR_ORDER } from '../metric-catalog.generated';
+import { attrKeyComparator } from '../lib/attr-order';
 
 // 折叠阈值(px)，与 index.css 中 .obs-logbody-clip / .obs-attrval-clip 的 max-height 保持一致
 const CLIP_MAX_PX = 200;
 
-// 属性排序：目录（ATTR_ORDER）内按 source 分组序 openan → a2a → gen_ai；目录外排最后，组内字母序兜底
-const ATTR_RANK = new Map(ATTR_ORDER.map((n, i) => [n, i]));
+// 属性排序：目录（ATTR_ORDER）内按 source 分组序，目录外排最后（比较器实现见 lib/attr-order.js）
+const attrCompare = attrKeyComparator(ATTR_ORDER);
 
 /** body 展示文本：内容为合法 JSON 对象/数组时按 2 空格缩进美化，否则原样展示。 */
 function formatLogBody(raw) {
@@ -59,8 +60,7 @@ function TokenUsageCard({ attrs }) {
 
 export function AttrInspector({ sel, onJumpToLog = null }) {
     const attrs = sel?.attrs || {};
-    const keys = Object.keys(attrs).sort((a, b) =>
-        (ATTR_RANK.get(a) ?? ATTR_RANK.size) - (ATTR_RANK.get(b) ?? ATTR_RANK.size) || a.localeCompare(b));
+    const keys = Object.keys(attrs).sort(attrCompare);
     const showCard = hasTokenUsage(attrs);
     const otherKeys = keys.filter((k) => !(showCard && isTokenCardKey(k)));
     const spanRef = sel?.kind === 'span' ? sel.spanRef : null;
