@@ -70,6 +70,13 @@ function statusColor(value, metric, statusLabel) {
     return STATUS_BLUE;
 }
 
+/** count 柱图 y 轴单位：目录 unit 为空串 → 次数（发生次数语义）；{round}/{token} 是 i18n 占位符 → 映射成 轮 / token；其余原样。 */
+function countUnitLabel(unit) {
+    if (unit === '{round}') return t('rs.mv.unitRound');
+    if (unit === '{token}') return 'token';
+    return unit || t('rs.mv.yUnit');
+}
+
 /* ---------------- 取数状态机（同 finalized-metric-cards 口径） ---------------- */
 
 function useRunMetric(task, fetch) {
@@ -137,33 +144,69 @@ function useCascade(entries, dims) {
     return { selects: domains, set, filtered };
 }
 
-/** 分组直方图柱（Tab2 / Tab3 复用）：每网格列一组，组内按系列并排，柱顶标计数（0 不标）。
- *  series 为数组（每项 { key, cells, color }），width 为显示网格格宽。 */
-function GroupedBars({ colIdxs, width, series, unit }) {
-    const maxCount = Math.max(1, ...series.flatMap((s) => colIdxs.map((i) => s.cells.get(i) || 0)));
+/** 柱图绘图区高度（px）：柱高与网格线共用同一标度映射。 */
+const PLOT_H = 60;
+
+/** nice 档位：向上取到 1/2/5×10^n（网格线刻度上限，留头部空间）。 */
+function niceMax(v) {
+    if (v <= 5) return 5;
+    const exp = Math.pow(10, Math.floor(Math.log10(v)));
+    for (const m of [1, 2, 5, 10]) {
+        if (m * exp >= v) return m * exp;
+    }
+    return 10 * exp;
+}
+
+/** 柱高（px）：按 scaleMax 比例映射到绘图区（与网格线同一标度），0 值 2px 占位。 */
+const barHeight = (c, scaleMax) => (c > 0 ? Math.max(2, Math.round((c / scaleMax) * (PLOT_H - 2))) : 2);
+
+/** 水平网格线 + 刻度：0 / 半档 / 满档，线高按 scaleMax 比例（主题无关半透明），yUnit 为顶部轴单位。 */
+function GridLines({ scaleMax, yUnit }) {
+    const ticks = [0, Math.round(scaleMax / 2), scaleMax];
     return (
-        <div className="obs-mv-bars">
-            {colIdxs.map((idx) => {
-                const lower = gridLower(idx, width);
-                const tip = series.map((s) => `${displayValue(s.key)}: ${s.cells.get(idx) || 0}`).join(' / ');
-                return (
-                    <div key={idx} className="obs-mv-barcol" title={`[${bucketHeader(lower)} ${unit || ''} …] ${tip}`}>
-                        <div className="obs-mv-bargroup">
-                            {series.map((s) => {
-                                const c = s.cells.get(idx) || 0;
-                                const h = Math.round((c / maxCount) * 44) + (c ? 2 : 0);
-                                return (
-                                    <div key={s.key} className="obs-mv-barwrap">
-                                        {c > 0 && <span className="obs-mv-bar-num">{c}</span>}
-                                        <div className="obs-mv-bar" style={{ height: `${h}px`, background: s.color, opacity: c ? 1 : 0.15 }} />
-                                    </div>
-                                );
-                            })}
+        <div className="obs-mv-grid">
+            {yUnit && <span className="obs-mv-gridunit">{yUnit}</span>}
+            {ticks.map((tk) => (
+                <div key={tk} className="obs-mv-gridline" style={{ bottom: `${(tk / scaleMax) * 100}%` }}>
+                    <span className="obs-mv-gridtick">{tk}</span>
+                </div>
+            ))}
+        </div>
+    );
+}
+
+/** 分组柱图（直方图 Tab2 / Tab3、count 柱状形态共用）。
+ *  columns: [{ id, label, labelTitle?, title? }]，series: [{ key, color, cells: Map<id, value> }]，
+ *  列的标签 / tooltip 由调用方生成（直方图传桶下界，count 传类目）；
+ *  yUnit 顶部 y 轴单位，xUnit 尾部 x 轴单位 chip；series key 为空串时不进 tooltip。 */
+function GroupedBars({ columns, series, yUnit, xUnit }) {
+    const maxCount = Math.max(1, ...series.flatMap((s) => columns.map((c) => s.cells.get(c.id) || 0)));
+    const scaleMax = niceMax(maxCount);
+    return (
+        <div className="obs-mv-chart">
+            <GridLines scaleMax={scaleMax} yUnit={yUnit} />
+            <div className="obs-mv-bars">
+                {columns.map((col) => {
+                    const tip = series.filter((s) => s.key).map((s) => `${displayValue(s.key)}: ${s.cells.get(col.id) || 0}`).join(' / ');
+                    return (
+                        <div key={col.id} className="obs-mv-barcol" title={[col.title, tip].filter(Boolean).join(' ')}>
+                            <div className="obs-mv-bargroup">
+                                {series.map((s) => {
+                                    const c = s.cells.get(col.id) || 0;
+                                    return (
+                                        <div key={s.key} className="obs-mv-barwrap">
+                                            {c > 0 && <span className="obs-mv-bar-num">{Math.round(c)}</span>}
+                                            <div className="obs-mv-bar" style={{ height: `${barHeight(c, scaleMax)}px`, background: s.color, opacity: c ? 1 : 0.15 }} />
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            <div className="obs-mv-barlabel" title={col.labelTitle}>{col.label}</div>
                         </div>
-                        <div className="obs-mv-barlabel">{bucketHeader(lower)}</div>
-                    </div>
-                );
-            })}
+                    );
+                })}
+                {xUnit && <span className="obs-mv-unit">{xUnit}</span>}
+            </div>
         </div>
     );
 }
@@ -198,6 +241,7 @@ function HistogramViewsCard({ metric, task }) {
         <CardShell metric={metric} state={state}>
             {(rows) => (
                 <>
+                    <div className="obs-mv-note">{t('rs.mv.gridNote')}</div>
                     <TabBar tabs={tabs} active={tab} onChange={setTab} />
                     <div className="obs-mv-tabbody">
                         {tab === 'heat' && <HeatTab rows={rows} metric={metric} />}
@@ -232,12 +276,10 @@ function HeatTab({ rows, metric }) {
     if (!colIdxs.length) return <div className="obs-sig-none">{t('rs.mv.noBuckets')}</div>;
     return (
         <div className="obs-mv-panel">
-            <div className="obs-mv-note">{t('rs.mv.gridNote', { unit: metric.unit || '' })}</div>
-            <div className="obs-mv-scroll">
-                <table className="obs-mv-table">
+            <table className="obs-mv-table">
                     <thead>
                         <tr>
-                            <th className="obs-mv-rowhead">{t('rs.mv.rowHead')}</th>
+                            <th className="obs-mv-rowhead">{t('rs.mv.rowHead')}{metric.unit || ''}</th>
                             {colIdxs.map((i) => <th key={i}>{bucketHeader(gridLower(i, width))}</th>)}
                             <th>{t('rs.mv.total')}</th>
                         </tr>
@@ -261,7 +303,6 @@ function HeatTab({ rows, metric }) {
                         ))}
                     </tbody>
                 </table>
-            </div>
         </div>
     );
 }
@@ -286,10 +327,13 @@ function StatusTab({ rows, metric }) {
             .map((s) => ({ ...s, color: statusColor(s.key, metric, statusLabel) }));
     }, [rows, width]);
     if (!colIdxs.length) return <div className="obs-sig-none">{t('rs.mv.noBuckets')}</div>;
+    const columns = colIdxs.map((idx) => {
+        const label = bucketHeader(gridLower(idx, width));
+        return { id: idx, label, title: `[${label} ${metric.unit || ''} …]` };
+    });
     return (
         <div className="obs-mv-panel">
-            <div className="obs-mv-note">{t('rs.mv.gridNote', { unit: metric.unit || '' })}</div>
-            <GroupedBars colIdxs={colIdxs} width={width} series={series} unit={metric.unit} />
+            <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={metric.unit} />
             <Legend items={series.map((s) => ({ key: s.key, color: s.color }))} />
         </div>
     );
@@ -315,6 +359,10 @@ function FilterTab({ rows, metric }) {
         return [...g.values()].sort((a, b) => (a.key < b.key ? -1 : 1))
             .map((s) => ({ ...s, color: statusLabel ? statusColor(s.key, metric, statusLabel) : STATUS_BLUE }));
     }, [filtered, width]);
+    const columns = colIdxs.map((idx) => {
+        const label = bucketHeader(gridLower(idx, width));
+        return { id: idx, label, title: `[${label} ${metric.unit || ''} …]` };
+    });
     return (
         <div className="obs-mv-panel">
             <div className="obs-mv-filters">
@@ -329,7 +377,7 @@ function FilterTab({ rows, metric }) {
             </div>
             {colIdxs.length ? (
                 <>
-                    <GroupedBars colIdxs={colIdxs} width={width} series={series} unit={metric.unit} />
+                    <GroupedBars columns={columns} series={series} yUnit={t('rs.mv.yUnit')} xUnit={metric.unit} />
                     <Legend items={series.map((s) => ({ key: s.key, color: s.color }))} />
                 </>
             ) : <div className="obs-sig-none">{t('rs.mv.emptySlice')}</div>}
@@ -436,20 +484,16 @@ function CountBody({ rows, metric, rowLabel, colLabel, filterLabels, roles, setR
                     </tbody>
                 </table>
             ) : (
-                <div className="obs-mv-bars">
-                    {rowKeys.map((rk) => {
-                        const v = rowTotals.get(rk) || 0;
-                        const h = Math.round((v / maxCell) * 56) + (v ? 2 : 0);
-                        return (
-                            <div key={rk} className="obs-mv-barcol" title={`${displayValue(rk)} · ${v}`}>
-                                <div className="obs-mv-bargroup">
-                                    <div className="obs-mv-bar" style={{ height: `${h}px`, background: STATUS_BLUE, opacity: v ? 1 : 0.15 }} />
-                                </div>
-                                <div className="obs-mv-barlabel" title={displayValue(rk)}>{truncLabel(displayValue(rk))}</div>
-                            </div>
-                        );
-                    })}
-                </div>
+                <GroupedBars
+                    columns={rowKeys.map((rk) => ({
+                        id: rk,
+                        label: truncLabel(displayValue(rk)),
+                        labelTitle: displayValue(rk),
+                        title: `${displayValue(rk)} · ${rowTotals.get(rk) || 0}`,
+                    }))}
+                    series={[{ key: '', color: STATUS_BLUE, cells: rowTotals }]}
+                    yUnit={countUnitLabel(metric.unit)}
+                />
             )}
         </div>
     );
@@ -513,9 +557,9 @@ function WorkflowBody({ rows, metric, spans }) {
                     {Object.entries(dims)
                         .filter(([k]) => k !== '__name__' && k !== 'job' && k !== 'service_name')
                         .map(([k, v]) => (
-                            <div key={k} className="obs-mv-attr"><span className="obs-mv-attr-k">{k}</span><span title={String(v)}>{truncLabel(String(v))}</span></div>
+                            <div key={k} className="obs-mv-attr"><span className="obs-mv-attr-k">{k}</span><span className="obs-mv-attr-v">{String(v)}</span></div>
                         ))}
-                    {!Object.keys(dims).length && <div className="obs-mv-attr"><span className="obs-mv-attr-k">{WF_TYPE_LABEL}</span><span>{rootType}</span></div>}
+                    {!Object.keys(dims).length && <div className="obs-mv-attr"><span className="obs-mv-attr-k">{WF_TYPE_LABEL}</span><span className="obs-mv-attr-v">{rootType}</span></div>}
                 </div>
             </div>
         );

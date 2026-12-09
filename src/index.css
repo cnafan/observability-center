@@ -2548,20 +2548,30 @@ html.dark .obs-pill-token {
 .obs-mv-tabs { display: flex; gap: 4px; margin: 0 0 8px; border-bottom: 1px solid rgba(127, 127, 127, 0.35); }
 .obs-mv-tab { border: none; background: none; padding: 4px 10px; font-size: 12px; color: rgba(127, 127, 127, 0.95); cursor: pointer; border-bottom: 2px solid transparent; }
 .obs-mv-tab-on { border-bottom-color: #2563eb; font-weight: 600; }
-.obs-mv-tabbody { height: 240px; overflow: auto; }
+.obs-mv-tabbody { height: 130px; overflow: auto; }
 .obs-mv-panel { margin-top: 8px; }
 .obs-mv-note { font-size: 11px; color: rgba(127, 127, 127, 0.8); margin-bottom: 6px; }
 .obs-mv-table { width: 100%; border-collapse: collapse; font-size: 12px; }
-.obs-mv-table th, .obs-mv-table td { border: 1px solid rgba(127, 127, 127, 0.35); padding: 3px 6px; text-align: center; }
-.obs-mv-table th { background: rgba(127, 127, 127, 0.12); font-weight: 500; color: rgba(127, 127, 127, 0.95); border-bottom: 1px solid rgba(127, 127, 127, 0.45); }
+.obs-mv-table th, .obs-mv-table td { border: 1px solid rgba(127, 127, 127, 0.35); padding: 2px 4px; text-align: center; }
+.obs-mv-table th { background: rgba(127, 127, 127, 0.12); font-weight: 500; color: rgba(127, 127, 127, 0.95); border-bottom: 1px solid rgba(127, 127, 127, 0.45); white-space: nowrap; }
+/* sticky 表头：tabbody 滚动时常驻；不透明底色 = 门户页底（zinc-50 / #09090B）上两层 5% 灰 + 表头 12% 灰的合成。
+ * border-collapse 下 sticky th 自身边框会丢失，底边用 inset box-shadow 补。 */
+.obs-mv-table thead th { position: sticky; top: 0; z-index: 1; background: #e0e0e0; box-shadow: inset 0 -1px 0 rgba(127, 127, 127, 0.45); }
+html.dark .obs-mv-table thead th { background: #222223; }
 .obs-mv-rowhead { text-align: left !important; }
 .obs-mv-cell { font-variant-numeric: tabular-nums; }
 .obs-mv-zero { color: rgba(127, 127, 127, 0.6); }
-.obs-mv-bars { display: flex; align-items: flex-end; gap: 2px; padding: 8px 4px 0; overflow-x: auto; }
-.obs-mv-barcol { display: flex; flex-direction: column; align-items: center; gap: 2px; }
-.obs-mv-bargroup { display: flex; align-items: flex-end; gap: 1px; height: 72px; }
+.obs-mv-bars { display: flex; align-items: flex-end; gap: 4px; padding: 20px 4px 0 24px; position: relative; }
+.obs-mv-chart { position: relative; }
+.obs-mv-grid { position: absolute; left: 24px; right: 4px; top: 20px; height: 60px; pointer-events: none; }
+.obs-mv-gridline { position: absolute; left: 0; right: 0; border-top: 1px dashed rgba(127, 127, 127, 0.3); }
+.obs-mv-gridtick { position: absolute; left: -22px; top: -5px; width: 18px; text-align: right; font-size: 9px; color: rgba(127, 127, 127, 0.8); font-variant-numeric: tabular-nums; }
+.obs-mv-gridunit { position: absolute; left: -24px; top: -17px; font-size: 9px; color: rgba(127, 127, 127, 0.8); white-space: nowrap; }
+.obs-mv-unit { flex: 0 0 auto; align-self: flex-end; font-size: 10px; color: rgba(127, 127, 127, 0.9); padding: 0 0 13px 2px; }
+.obs-mv-barcol { display: flex; flex-direction: column; align-items: center; gap: 2px; flex: 1 1 0; min-width: 0; }
+.obs-mv-bargroup { display: flex; align-items: flex-end; gap: 1px; height: 60px; }
 .obs-mv-bar { width: 12px; border-radius: 2px 2px 0 0; min-height: 2px; }
-.obs-mv-barlabel { font-size: 10px; color: rgba(127, 127, 127, 0.9); max-width: 56px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.obs-mv-barlabel { font-size: 10px; color: rgba(127, 127, 127, 0.9); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .obs-mv-legend { display: flex; gap: 10px; margin-top: 6px; font-size: 11px; color: rgba(127, 127, 127, 0.95); flex-wrap: wrap; }
 .obs-mv-legend-item { display: inline-flex; align-items: center; gap: 4px; }
 .obs-mv-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
@@ -2575,6 +2585,6 @@ html.dark .obs-pill-token {
 .obs-mv-attrs { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
 .obs-mv-attr { display: flex; gap: 8px; font-size: 12px; }
 .obs-mv-attr-k { color: rgba(127, 127, 127, 0.95); font-family: monospace; }
-.obs-mv-scroll { overflow-x: auto; }
+.obs-mv-attr-v { overflow-wrap: anywhere; }
 .obs-mv-barwrap { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 1px; }
 .obs-mv-bar-num { font-size: 10px; line-height: 1; font-variant-numeric: tabular-nums; }
