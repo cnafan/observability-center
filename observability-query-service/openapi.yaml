@@ -4,6 +4,26 @@ info:
   version: 0.1.0
   description: Read-only workflow observability API with OTLP-compatible trace and log responses.
 paths:
+  /api/v1/observability/metrics/window:
+    post:
+      summary: Calculate a service-level cumulative metric window
+      description: Results describe observed samples and remain incomplete without delivery evidence. Window is (from,to].
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [service, metric, from, to]
+              properties:
+                service: { type: string, maxLength: 200 }
+                metric: { type: string, description: Catalog name or Prometheus counter name or histogram base name }
+                type: { type: string, enum: [counter, histogram, gauge], description: Required for names outside the catalog }
+                from: { type: string, format: date-time }
+                to: { type: string, format: date-time }
+      responses:
+        '200': { description: Observed groups and per-group quality, or source unavailable }
+        '400': { description: Invalid input or query limits exceeded }
   /healthz:
     get:
       summary: Check service and backend source health
