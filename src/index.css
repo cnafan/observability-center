@@ -587,6 +587,13 @@ html.dark .obs-select, html.dark .obs-select option { background: #18181b; color
 
 .obs-task-head-label { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* 可排序的表头文字：点击排序，右侧箭头指示方向；列宽拖动手柄是同级元素，互不影响 */
+.obs-task-sortable { cursor: pointer; user-select: none; }
+
+.obs-task-sortable:hover, .obs-task-sortable.active { color: #2563eb; }
+
+.obs-task-sortable.active .sort-hint { opacity: 1; }
+
 .obs-col-resizer {
     position: absolute;
     top: 50%;

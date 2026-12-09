@@ -71,14 +71,17 @@ function periodEnd(type, date) {
 
 function fmtDate(d) { return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; }
 
-/** 趋势图 X 轴两端的刻度文字，随周期类型变化。 */
+/** 趋势图 X 轴的刻度文字：两端各一个，中间按周期等分再放几个；随周期类型变化。 */
 function xAxisLabels(type, period, tFn) {
     const md = (d) => `${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    const first = period.start;
     const last = new Date(period.end.getTime() - 1);
-    if (type === 'day') return ['00:00', '23:00'];
-    if (type === 'week') return [tFn('ov.axis.weekStart'), tFn('ov.axis.weekEnd')];
-    if (type === 'month' || type === 'quarter') return [md(period.start), md(last)];
-    if (type === 'year') return [tFn('ov.axis.yearStart'), tFn('ov.axis.yearEnd')];
+    // 周期内等分点对应的时间，fraction 取 0 到 1
+    const at = (fraction) => new Date(first.getTime() + (last.getTime() - first.getTime()) * fraction);
+    if (type === 'day') return ['00:00', '06:00', '12:00', '18:00', '23:00'];
+    if (type === 'week') return [tFn('ov.axis.weekStart'), tFn('ov.axis.weekWed'), tFn('ov.axis.weekFri'), tFn('ov.axis.weekEnd')];
+    if (type === 'month' || type === 'quarter') return [0, 0.25, 0.5, 0.75, 1].map((fraction) => md(at(fraction)));
+    if (type === 'year') return [tFn('ov.axis.yearStart'), tFn('ov.axis.april'), tFn('ov.axis.july'), tFn('ov.axis.october'), tFn('ov.axis.yearEnd')];
     return ['', ''];
 }
 
@@ -183,6 +186,45 @@ function computeMetrics(tasks) {
     return { total, successRate, automationRate, p95, perWfToken };
 }
 
+/** 执行列表每一列首次点击时的排序方向：时间列默认已是倒序，所以先正序；其余数值列先降序，文字列先升序。 */
+const FIRST_SORT_DIR = { task: 'asc', type: 'asc', status: 'asc', time: 'asc', duration: 'desc', steps: 'desc', automated: 'asc', token: 'desc' };
+
+/** 步骤数：优先用查询服务返回的 stepCount（本次执行实际执行的步骤数）；模拟数据用自带的 steps 数组长度 */
+function rowSteps(row) {
+    return typeof row.stepCount === 'number' ? row.stepCount : (Array.isArray(row.steps) ? row.steps.length : null);
+}
+
+/** token 用量：优先用查询服务返回的 tokenTotal（tokens 字段求和）；模拟数据用自带的 tokens 数组求和 */
+function rowTokens(row) {
+    return typeof row.tokenTotal === 'number' ? row.tokenTotal : (Array.isArray(row.tokens) ? row.tokens.reduce((a, x) => a + x.tokens, 0) : null);
+}
+
+/** 排序用的值：文字列返回显示的文字，其余返回数值；没有数据的返回 null，排序时始终排在最后。 */
+function sortValue(row, key) {
+    if (key === 'task') return workflowTitle(row);
+    if (key === 'type') return taskTypeLabel(row.taskType);
+    if (key === 'status') return t(row.status === 'error' ? 'common.status.failed' : row.status === 'cancelled' ? 'common.status.cancelled' : 'common.status.success');
+    if (key === 'time') {
+        const ts = new Date(row.startedAt).getTime();
+        return Number.isFinite(ts) ? ts : null;
+    }
+    if (key === 'duration') return typeof row.durationMs === 'number' ? row.durationMs : null;
+    if (key === 'steps') return rowSteps(row);
+    if (key === 'automated') return row.automated === true ? 0 : row.automated === false ? 1 : null;
+    if (key === 'token') return rowTokens(row);
+    return null;
+}
+
+function compareRows(a, b, key, dir) {
+    const va = sortValue(a, key);
+    const vb = sortValue(b, key);
+    if (va == null && vb == null) return 0;
+    if (va == null) return 1;
+    if (vb == null) return -1;
+    const result = typeof va === 'string' ? va.localeCompare(vb) : va - vb;
+    return dir === 'asc' ? result : -result;
+}
+
 /** 趋势折线图：本期实线 + 上期虚线，可选 SLO 阈值线（与参考 HTML 的 lineChart 一致）。 */
 function LineChart({ cur, prev, fmtY, threshold }) {
     const w = 320, h = 130;
@@ -277,6 +319,8 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
     const [autoFilter, setAutoFilter] = useState('all');
     const [periodType, setPeriodType] = useState('day');
     const [periodKey, setPeriodKey] = useState('');
+    // 执行列表的排序：{ key: 列, dir: asc | desc }；null 表示按接口返回的顺序
+    const [sort, setSort] = useState(null);
     const { widths, onHandlePointerDown, onHandlePointerMove, onHandlePointerUp, resetColumn, resetAll } =
         useResizableColumns(COLUMN_STORAGE_KEY, COLUMN_KEYS);
     const gridTemplate = useMemo(() => buildGridTemplate(widths), [widths]);
@@ -298,7 +342,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
 
     const trendTasks = useMemo(() => typeFilter === 'all' ? tasks : tasks.filter((t) => t.taskType === typeFilter), [tasks, typeFilter]);
     const prevTrendTasks = useMemo(() => typeFilter === 'all' ? prevTasks : prevTasks.filter((t) => t.taskType === typeFilter), [prevTasks, typeFilter]);
-    const [xLeft, xRight] = xAxisLabels(periodType, currentPeriod, t);
+    const xLabels = xAxisLabels(periodType, currentPeriod, t);
     const selectedTypeName = typeFilter === 'all' ? t('common.allTypes') : taskTypeLabel(typeFilter);
 
     // 类型名称是翻译后的文案，所以语言（locale）变化时要重新计算
@@ -335,6 +379,10 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
         if (typeFilter !== 'all' && t.taskType !== typeFilter) return false;
         return true;
     });
+    const rows = sort ? [...filtered].sort((a, b) => compareRows(a, b, sort.key, sort.dir)) : filtered;
+    const toggleSort = (key) => setSort((s) => (s && s.key === key
+        ? { key, dir: s.dir === 'asc' ? 'desc' : 'asc' }
+        : { key, dir: FIRST_SORT_DIR[key] || 'asc' }));
 
     return (
         <div className="obs-body">
@@ -443,7 +491,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                     <div className="obs-chart-cell" key={metric}>
                                         <div className="obs-chart-cell-title"><span>{t(titleKey)}</span><b>{fmtVal}</b></div>
                                         <LineChart cur={curTrend} prev={prevTrend} fmtY={fmtY} threshold={th} />
-                                        <div className="obs-xaxis"><span>{xLeft}</span><span>{xRight}</span></div>
+                                        <div className="obs-xaxis">{xLabels.map((label, i) => <span key={i}>{label}</span>)}</div>
                                     </div>
                                 );
                             })}
@@ -482,10 +530,31 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                             <div className="obs-task-row obs-task-head">
                                 {COLUMNS.map((column) => {
                                     const label = t(column.labelKey);
+                                    const sortable = column.key !== 'actions';
+                                    const active = sortable && sort?.key === column.key;
                                     return (
                                         <span key={column.key} className="obs-task-head-cell" title={t('ov.col.resizeHint')} onDoubleClick={() => resetColumn(column.key)}>
-                                            <span className="obs-task-head-label">{label}</span>
-                                            {column.key !== 'actions' && (
+                                            {sortable ? (
+                                                <span
+                                                    className={`obs-task-head-label obs-task-sortable${active ? ' active' : ''}`}
+                                                    role="button"
+                                                    tabIndex={0}
+                                                    title={active
+                                                        ? t('ov.exec.sortedTitle', { column: label, dir: t(sort.dir === 'asc' ? 'ov.exec.sortAsc' : 'ov.exec.sortDesc') })
+                                                        : t('ov.exec.sortTitle', { column: label })}
+                                                    onClick={() => toggleSort(column.key)}
+                                                    onDoubleClick={(event) => event.stopPropagation()}
+                                                    onKeyDown={(event) => {
+                                                        if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); toggleSort(column.key); }
+                                                    }}
+                                                >
+                                                    {label}
+                                                    <span className="sort-hint">{active ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>
+                                                </span>
+                                            ) : (
+                                                <span className="obs-task-head-label">{label}</span>
+                                            )}
+                                            {sortable && (
                                                 <span className="obs-col-resizer" role="separator" aria-orientation="vertical" aria-label={t('ov.col.resizeAria', { column: label })}
                                                     onPointerDown={(event) => onHandlePointerDown(event, column.key)} onPointerMove={onHandlePointerMove} onPointerUp={onHandlePointerUp} onPointerCancel={onHandlePointerUp}
                                                     onDoubleClick={(event) => { event.stopPropagation(); resetColumn(column.key); }}
@@ -495,13 +564,11 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                     );
                                 })}
                             </div>
-                            {filtered.map((row) => {
-                                // 自动化取列表接口的 automated；token 优先用接口的 tokenTotal（tokens 字段求和），模拟数据用自带的 tokens 数组。
-                                // 接口没有返回时显示「未上报」或 —，不拿其它字段顶替
+                            {rows.map((row) => {
+                                // 自动化取列表接口的 automated；接口没有返回时显示「未上报」或 —，不拿其它字段顶替
                                 const wfId = row.workflowId || row.workflow?.id || '';
-                                // 步骤数：优先用查询服务返回的 stepCount（本次执行实际执行的步骤数）；模拟数据用自带的 steps 数组长度
-                                const steps = typeof row.stepCount === 'number' ? row.stepCount : (Array.isArray(row.steps) ? row.steps.length : null);
-                                const tTokens = typeof row.tokenTotal === 'number' ? row.tokenTotal : (Array.isArray(row.tokens) ? row.tokens.reduce((a, x) => a + x.tokens, 0) : null);
+                                const steps = rowSteps(row);
+                                const tTokens = rowTokens(row);
                                 const autoCls = row.automated === true ? 'obs-pill-ok' : row.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral';
                                 const autoKey = row.automated === true ? 'common.auto.full' : row.automated === false ? 'common.auto.manual' : 'common.auto.unreported';
                                 return (
