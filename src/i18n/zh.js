@@ -123,7 +123,7 @@ export const zh = {
     'ov.col.automation': '自动化',
     'ov.col.token': 'token',
     'ov.col.actions': '操作',
-    'ov.col.resizeHint': '拖动右缘调整列宽，双击恢复自适应',
+    'ov.col.resizeHint': '拖动右缘调整列宽，双击恢复默认宽度',
     'ov.col.resizeAria': '调整「{column}」列宽',
     'ov.exec.sortTitle': '点击按「{column}」排序',
     'ov.exec.sortedTitle': '已按「{column}」{dir}排列，点击切换升降序',

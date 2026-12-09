@@ -8,21 +8,28 @@ import { useResizableColumns } from '../hooks/useResizableColumns';
 
 /** 执行列表的列：表头与数据行共用，顺序即渲染顺序。文案键见 i18n/zh.js、i18n/en.js。 */
 const COLUMNS = [
-    { key: 'task', labelKey: 'ov.col.workflow', track: 'minmax(220px, 1.2fr)' },
-    { key: 'type', labelKey: 'ov.col.type', track: 'max-content' },
-    { key: 'status', labelKey: 'ov.col.status', track: 'max-content' },
-    { key: 'time', labelKey: 'ov.col.startedAt', track: 'max-content' },
-    { key: 'duration', labelKey: 'ov.col.duration', track: 'max-content' },
-    { key: 'steps', labelKey: 'ov.col.steps', track: 'max-content' },
-    { key: 'automated', labelKey: 'ov.col.automation', track: 'max-content' },
-    { key: 'token', labelKey: 'ov.col.token', track: 'max-content' },
-    { key: 'actions', labelKey: 'ov.col.actions', track: 'max-content' },
+    // 每列的宽度是表格宽度的百分比，合计 100；名称列放不下的文字换行，操作列的按钮靠右
+    { key: 'task', labelKey: 'ov.col.workflow', percent: 18 },
+    { key: 'type', labelKey: 'ov.col.type', percent: 12 },
+    { key: 'status', labelKey: 'ov.col.status', percent: 7 },
+    { key: 'time', labelKey: 'ov.col.startedAt', percent: 10 },
+    { key: 'duration', labelKey: 'ov.col.duration', percent: 7 },
+    { key: 'steps', labelKey: 'ov.col.steps', percent: 6 },
+    { key: 'automated', labelKey: 'ov.col.automation', percent: 11 },
+    { key: 'token', labelKey: 'ov.col.token', percent: 7 },
+    { key: 'actions', labelKey: 'ov.col.actions', percent: 22 },
 ];
-const COLUMN_KEYS = COLUMNS.map((column) => column.key);
-const COLUMN_STORAGE_KEY = 'openan.observation-center.task-list.columns';
+const COLUMN_PERCENTS = Object.fromEntries(COLUMNS.map((column) => [column.key, column.percent]));
+const COLUMN_STORAGE_KEY = 'openan.observation-center.task-list.columnPercents';
+// 与 index.css 中 .obs-task-list 的 column-gap 保持一致
+const COLUMN_GAP = '8px';
 
+/** 除最后一列外，每列的宽度里都留出一个列间距，所以各列百分比加上列间距正好占满表格宽度。 */
 function buildGridTemplate(widths) {
-    return COLUMNS.map((column) => (widths[column.key] ? `${widths[column.key]}px` : column.track)).join(' ');
+    return COLUMNS.map((column, index) => {
+        const track = `${widths[column.key]}%`;
+        return index < COLUMNS.length - 1 ? `calc(${track} - ${COLUMN_GAP})` : track;
+    }).join(' ');
 }
 
 function fmtInt(n) { return Math.round(n).toLocaleString('zh-CN'); }
@@ -227,7 +234,7 @@ function compareRows(a, b, key, dir) {
 
 /** 趋势折线图：本期实线 + 上期虚线，可选 SLO 阈值线（与参考 HTML 的 lineChart 一致）。 */
 function LineChart({ cur, prev, fmtY, threshold }) {
-    const w = 320, h = 130;
+    const w = 320, h = 92;
     const all = [...cur, ...prev].filter((v) => v != null);
     // 无数据时仍按同一画幅渲染：期内趋势卡片是对左侧「按工作流类型」卡片限高的基准，高度不能随数据有无而变
     const empty = all.length === 0;
@@ -322,7 +329,7 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
     // 执行列表的排序：{ key: 列, dir: asc | desc }；null 表示按接口返回的顺序
     const [sort, setSort] = useState(null);
     const { widths, onHandlePointerDown, onHandlePointerMove, onHandlePointerUp, resetColumn, resetAll } =
-        useResizableColumns(COLUMN_STORAGE_KEY, COLUMN_KEYS);
+        useResizableColumns(COLUMN_STORAGE_KEY, COLUMN_PERCENTS);
     const gridTemplate = useMemo(() => buildGridTemplate(widths), [widths]);
     const hasCustomWidths = Object.keys(widths).length > 0;
     const allTasks = (dataset?.tasks || []).slice();
@@ -566,7 +573,6 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                             </div>
                             {rows.map((row) => {
                                 // 自动化取列表接口的 automated；接口没有返回时显示「未上报」或 —，不拿其它字段顶替
-                                const wfId = row.workflowId || row.workflow?.id || '';
                                 const steps = rowSteps(row);
                                 const tTokens = rowTokens(row);
                                 const autoCls = row.automated === true ? 'obs-pill-ok' : row.automated === false ? 'obs-pill-warn' : 'obs-pill-neutral';
@@ -576,9 +582,9 @@ export function TaskListView({ loading, error, dataset, onOpen, onOpenBusiness, 
                                         onKeyDown={(e) => { if (e.key === 'Enter') onOpen(row); }}>
                                         <div className="obs-task-title">
                                             <span className="obs-task-name">{workflowTitle(row)}</span>
-                                            <span className="obs-task-run" title={row.traceId ? `traceId: ${row.traceId}` : undefined}>{wfId || '—'}</span>
+                                            <span className="obs-task-run" title={row.traceId ? `traceId: ${row.traceId}` : undefined}>{row.traceId || '—'}</span>
                                         </div>
-                                        <span className="obs-type-tag" title={row.taskType}>{taskTypeLabel(row.taskType)}</span>
+                                        <span className="obs-pill obs-type-tag" title={row.taskType}>{taskTypeLabel(row.taskType)}</span>
                                         <StatusPill status={row.status} />
                                         <span className="obs-task-time">{fmtTime(row.startedAt)}<em>{fmtAgo(row.startedAt, t)}</em></span>
                                         <span className="obs-task-dur">{fmtMs(row.durationMs)}</span>
