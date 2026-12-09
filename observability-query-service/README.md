@@ -71,6 +71,22 @@ Trace ID 优先来自对应的 `.storage.json` 报告，否则通过 OpenSearch 
 
 列表、详情和 `/healthz` 会检查各数据源连通性。日志、Trace、指标接口在对应数据源不可用时返回 `partial` 和 `sourceStatus`。HTTPS 使用系统证书验证；使用私有 CA 时需要将 CA 加入运行环境的信任库。
 
+## 指数直方图
+
+查询服务支持经典 Histogram 和 Prometheus native histogram。指数模式下，`_sum`、`_count`
+通过 `histogram_sum`、`histogram_count` 查询，桶序列保留为 `histograms`，并在信号上标记
+`histogramFormat: exponential`。同一个指标的查询窗口同时包含经典和指数数据时，服务返回
+数据源不可用，避免遗漏一部分数据；应分别查询切换前后时间窗口。Prometheus 需要启用
+native histogram，旧仪表盘与直接查询 `_bucket` 的消费者也需要更新。
+
+对于指数桶信号，`name` 和 `metric` 仍沿用原有的 `*Buckets` 和 `_bucket` 名称以便识别；
+`series` 保留 Prometheus 的原生响应，每个时间序列的 `histograms` 中，时间点格式为
+`[timestamp, {count, sum, buckets}]`。`buckets` 的每项为
+`[边界类型, 下界, 上界, 该桶计数]`，计数不是经典 `_bucket` 的累计计数；边界类型
+`0`、`1`、`2`、`3` 分别表示左开右闭、左闭右开、两端开、两端闭。各字段中的数值可能
+以字符串返回。`_sum` 和 `_count` 信号则继续通过 `series[].values` 返回标量时间序列。
+前端应根据 `histogramFormat` 区分格式，不能把指数桶当成带 `le` 标签的经典桶处理。
+
 ## 代码结构
 
 ```text
