@@ -1,6 +1,6 @@
 // Business metrics of one execution, derived from its trace (see 业务指标视图.md).
 // Run: node src/services/__tests__/trace-metrics.test.mjs
-import { businessMetrics, deriveBusinessMetrics, isCountedA2aSpan } from '../trace-metrics.js';
+import { businessMetrics, deriveBusinessMetrics, isCountedA2aSpan, isStreamingEventSpan } from '../trace-metrics.js';
 
 let failed = 0;
 function check(name, cond, detail = '') {
@@ -35,6 +35,9 @@ const trace = [
     span('STc', 'S2', 'SendStreamingMessage', 'CLIENT', { ...usage(999, 99) }),
     span('E1', 'ST', 'SendStreamingMessage-event', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage', ...usage(500, 50) }),
     span('EN', 'ST', 'SendStreamingMessage-end', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage' }),
+    // the same child spans after a collector normalised their names to the name of the parent call
+    span('E2', 'ST', 'SendStreamingMessage', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage', 'gen_ai.agent.a2a.streaming-event': 'chunk-1', ...usage(700, 70) }),
+    span('EN2', 'ST', 'SendStreamingMessage', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage', ...usage(9, 0) }),
     span('P1', 'S2', 'SendPushNotification', 'CLIENT', { 'gen_ai.agent.name': 'Agent B' }),
     // a delegated workflow: its steps do not count as steps of the root workflow
     span('W1', 'S2', 'workflow', 'INTERNAL'),
@@ -42,20 +45,29 @@ const trace = [
     span('C4', 'S3', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'notification-t', [A + 'notification.topic']: 'topic-1', [A + 'notification.result']: 'failed', 'gen_ai.agent.name': 'Agent C', ...usage(3, 0) }),
     span('C5', 'S3', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'authorization-t', [A + 'authorization.policy.operation.type']: 'add', [A + 'authorization.stage']: 'preauthorize', ...usage(4, 0) }, { status: 'error' }),
     span('G1', 'S3', 'GetExtendedAgentCard', 'CLIENT', { 'gen_ai.agent.name': 'Agent C' }),
+    // a call whose receiving side is nested below the sending side: both belong to the same call
+    span('C6c', 'S3', 'SendMessage', 'CLIENT', { [A + 'extension.name']: 'task-t' }),
+    span('C6', 'C6c', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'task-t', [A + 'task.type']: 'T3', [A + 'task.status']: 'completed', ...usage(30, 3) }),
 ];
 
 const m = deriveBusinessMetrics(trace);
 
 check('A2A spans are counted on the SERVER side only; client-only operations on the CLIENT side',
     isCountedA2aSpan(trace.find((s) => s.spanID === 'C1')) && !isCountedA2aSpan(trace.find((s) => s.spanID === 'C1c')) && isCountedA2aSpan(trace.find((s) => s.spanID === 'P1')));
-check('protocol calls exclude the -event / -end child spans and the CLIENT side', m.calls.length === 8, m.calls.map((s) => s.spanID).join(','));
+check('protocol calls exclude the -event / -end child spans and the CLIENT side', m.calls.length === 9, m.calls.map((s) => s.spanID).join(','));
+const bySpanId = Object.fromEntries(trace.map((s) => [s.spanID, s]));
+check('a child span is not a call even when its name was normalised to the name of the parent call',
+    !isCountedA2aSpan(bySpanId.E2, bySpanId.ST) && !isCountedA2aSpan(bySpanId.EN2, bySpanId.ST) && isCountedA2aSpan(bySpanId.ST, bySpanId.S2));
+check('the receiving side nested below the sending side is still a call of its own', isCountedA2aSpan(bySpanId.C6, bySpanId.C6c) && !isCountedA2aSpan(bySpanId.C6c, bySpanId.S3));
+check('the usage of such child spans is not added to the step or to the run', m.steps[1].tokens.input === 112 && m.steps[1].tokens.output === 5, JSON.stringify(m.steps[1].tokens));
+check('streaming events are recognised by their name or by the streaming event attribute', isStreamingEventSpan(bySpanId.E1) && isStreamingEventSpan(bySpanId.E2) && !isStreamingEventSpan(bySpanId.EN) && !isStreamingEventSpan(bySpanId.EN2));
 check('steps are the step spans under the root workflow', m.steps.map((s) => s.name).join(',') === 's1,s2');
 check('step status: terminal attribute is read first', m.steps[0].status === 'completed' && m.steps[0].automated === true);
 check('step status without a terminal attribute falls back to the span status of its children', m.steps[1].status === 'error' && m.steps[1].automated === undefined);
 check('step tokens cover the A2A spans below the step on the SERVER side', m.steps[0].tokens.input === 100 && m.steps[0].tokens.output === 10, JSON.stringify(m.steps[0].tokens));
-check('step tokens leave out child events and the CLIENT side, and include the delegated workflow below the step', m.steps[1].tokens.input === 82 && m.steps[1].tokens.output === 2, JSON.stringify(m.steps[1].tokens));
+check('step tokens leave out child events and the CLIENT side, and include the delegated workflow below the step', m.steps[1].tokens.input === 112 && m.steps[1].tokens.output === 5, JSON.stringify(m.steps[1].tokens));
 check('substeps come from the substep spans with their agent, status and tokens', m.substeps.length === 1 && m.substeps[0].agent === 'Agent A' && m.substeps[0].name === 'u1' && m.substeps[0].status === 'error' && m.substeps[0].tokens.input === 100, JSON.stringify(m.substeps));
-check('messages are the counted A2A spans that carry an extension', m.messages.length === 6);
+check('messages are the counted A2A spans that carry an extension', m.messages.length === 7);
 const byId = Object.fromEntries(m.messages.map((x) => [x.operation + x.extension + x.inTok, x]));
 const msg = (id) => m.messages.find((x) => x.startOffsetMs === trace.find((s) => s.spanID === id).startOffsetMs);
 check('task message: terminal attribute says completed', msg('C1').failed === false && msg('C1').type === 'T1');
@@ -66,7 +78,7 @@ check('authorization without a result attribute falls back to the span status', 
 check('negotiations are de-duplicated by id and the highest round is kept', m.negotiations.length === 1 && m.negotiations[0].rounds === 2 && m.negotiations[0].inTok === 55, JSON.stringify(m.negotiations));
 const input = m.tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0);
 const output = m.tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0);
-check('tokens are the usage of the counted A2A spans', input === 182 && output === 12, `${input} / ${output}`);
+check('tokens are the usage of the counted A2A spans', input === 212 && output === 15, `${input} / ${output}`);
 check('participating agents: agent names of substeps and A2A spans plus step owners', m.agents.join(',') === 'Agent A,Agent B,Agent C', m.agents.join(','));
 check('owned steps count every step span of the execution by owner, including delegated workflows', m.ownedSteps.length === 3 && m.ownedSteps.find((o) => o.owner === 'Agent C').owned === 1, JSON.stringify(m.ownedSteps));
 
@@ -82,7 +94,7 @@ check('businessMetrics falls back to the task fields when the trace has no such 
 check('businessMetrics prefers the trace over the task fields', (() => {
     const task = { steps: [{ name: 'legacy' }], tokens: [{ agent: 'x', tokenType: 'input', tokens: 1 }], trace: { spans: trace } };
     const b = businessMetrics(task);
-    return b.steps.length === 2 && b.steps[0].name !== 'legacy' && b.tokens.length === 8;
+    return b.steps.length === 2 && b.steps[0].name !== 'legacy' && b.tokens.length === 10;
 })());
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');

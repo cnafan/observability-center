@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { agentLabel, taskTypeLabel, t, useLocale, workflowTitle } from '../i18n';
 import { fmtAgo, fmtMs, fmtTime } from '../lib/format';
 import { BizKpi, StatusPill } from '../ui/common';
-import { businessMetrics, spanAgentName } from '../services/trace-metrics';
+import { businessMetrics, isStreamingEventSpan, spanAgentName } from '../services/trace-metrics';
 
 /* ────────────────────────── helpers ────────────────────────── */
 
@@ -233,7 +233,8 @@ function A2ATTab({ task, biz }) {
         opMap[op].max = Math.max(opMap[op].max, s.durationMs);
     }
     const serverSpans = calls;
-    const streamEventSpans = spans.filter((s) => s.operationName?.endsWith('-event') && s.kind === 'SERVER');
+    // 流式事件：SERVER 一侧的流式事件 Span（名称以 -event 结尾或带有流式事件属性）
+    const streamEventSpans = spans.filter((s) => s.kind === 'SERVER' && isStreamingEventSpan(s));
     const streamParent = spans.find((s) => s.operationName === 'SendStreamingMessage' && s.kind === 'CLIENT')
         || spans.find((s) => s.operationName === 'SendStreamingMessage');
     const streamEvents = streamEventSpans.slice().sort((a, b) => a.startOffsetMs - b.startOffsetMs);

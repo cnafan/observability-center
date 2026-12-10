@@ -50,8 +50,31 @@ const isSubstep = (span) => SUBSTEP_PREFIX.test(span.operationName || '');
 const isWorkflow = (span) => span.operationName === 'workflow' || span.operationName === 'a2at.workflow';
 const isA2aCall = (span) => CALL_NAMES.has(span.operationName);
 
-/** 该 Span 是否计入统计：只有 CLIENT 一侧的操作按 CLIENT，其余一律只取 SERVER 一侧。 */
-export const isCountedA2aSpan = (span) => (CLIENT_ONLY_NAMES.has(span.operationName) ? span.kind === 'CLIENT' : span.kind === 'SERVER');
+const STREAMING_EVENT_SUFFIX = /-event$/;
+const STREAMING_SUFFIX = /-(?:event|end)$/;
+const ATTR_STREAMING_EVENT = 'gen_ai.agent.a2a.streaming-event';
+
+/** 流式事件 Span：名称以 -event 结尾，或带有流式事件属性。 */
+export const isStreamingEventSpan = (span) => STREAMING_EVENT_SUFFIX.test(span.operationName || '') || ATTR_STREAMING_EVENT in tagsOf(span);
+
+/** 流式 / 订阅调用的子 Span：流式事件 Span，或名称以 -end 结尾的结束 Span。 */
+export const isStreamingChildSpan = (span) => isStreamingEventSpan(span) || STREAMING_SUFFIX.test(span.operationName || '');
+
+/**
+ * 该 Span 是否计入统计，即是否算一次 A2A 调用：它得是 A2A 协议调用 Span，不是流式等子 Span，
+ * 并且取在按规则计入的一侧（只有 CLIENT 一侧的操作按 CLIENT，其余一律只取 SERVER 一侧）。
+ * 子 Span 不只靠采集端给出的名称识别：
+ * - 名称以 -event / -end 结尾，或带有流式事件属性的 Span 是子 Span；
+ * - 同一侧的调用 Span 之下再出现同一侧的协议 Span（如接收方流式调用之下的接收方事件）是子 Span。
+ * 两侧不同的嵌套不算子 Span：接收方那一侧的 Span 可以挂在发送方 Span 之下，它们同属一次调用。
+ * parent 是该 Span 的父 Span，没有时传 undefined。
+ */
+export const isCountedA2aSpan = (span, parent) => {
+    if (isStreamingChildSpan(span)) return false;
+    if (parent && isA2aCall(parent) && parent.kind === span.kind) return false;
+    if (!isA2aCall(span)) return false;
+    return CLIENT_ONLY_NAMES.has(span.operationName) ? span.kind === 'CLIENT' : span.kind === 'SERVER';
+};
 
 /** Span 上的 gen_ai.agent.name。 */
 export const spanAgentName = (span) => (span.tags || {})[ATTR.agent] || '';
@@ -94,6 +117,8 @@ export function deriveBusinessMetrics(spans) {
     }
     const parentOf = new Map();
     for (const [parentId, kids] of childrenOf) for (const kid of kids) parentOf.set(kid.spanID, parentId);
+    // 判断一个 Span 是否算一次 A2A 调用时带上它的父 Span：父 Span 是调用的 Span 是子 Span，不算调用
+    const counted = (span) => isCountedA2aSpan(span, byId.get(parentOf.get(span.spanID)));
 
     const subtreeOf = (span) => {
         const out = [];
@@ -132,7 +157,7 @@ export function deriveBusinessMetrics(spans) {
             automated: typeof tags[ATTR.stepAutomated] === 'boolean' ? tags[ATTR.stepAutomated] : undefined,
             startOffsetMs: span.startOffsetMs || 0,
             durationMs: span.durationMs || 0,
-            tokens: subtree.reduce((total, s) => { if (isA2aCall(s) && isCountedA2aSpan(s)) addTokens(total, s); return total; }, { input: 0, output: 0 }),
+            tokens: subtree.reduce((total, s) => { if (counted(s)) addTokens(total, s); return total; }, { input: 0, output: 0 }),
         };
     });
 
@@ -146,12 +171,12 @@ export function deriveBusinessMetrics(spans) {
             automated: typeof tags[ATTR.substepAutomated] === 'boolean' ? tags[ATTR.substepAutomated] : undefined,
             startOffsetMs: span.startOffsetMs || 0,
             durationMs: span.durationMs || 0,
-            tokens: subtree.reduce((total, s) => { if (isA2aCall(s) && isCountedA2aSpan(s)) addTokens(total, s); return total; }, { input: 0, output: 0 }),
+            tokens: subtree.reduce((total, s) => { if (counted(s)) addTokens(total, s); return total; }, { input: 0, output: 0 }),
         };
     });
 
-    // A2A 协议调用 Span（不含 -event / -end 子 Span）中按规则计入的那些
-    const calls = list.filter((s) => isA2aCall(s) && isCountedA2aSpan(s));
+    // A2A 协议调用 Span（不含流式等子 Span）中按规则计入的那些
+    const calls = list.filter(counted);
 
     const messages = calls.filter((s) => tagsOf(s)[ATTR.extension]).map((span) => {
         const tags = tagsOf(span);
