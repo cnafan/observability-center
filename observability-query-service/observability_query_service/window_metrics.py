@@ -242,6 +242,60 @@ def _histogram_samples(row):
         return None
 
 
+def _bucket_snapshot(histogram):
+    try:
+        count = float(histogram["count"])
+        raw = histogram.get("buckets")
+        if raw is None and count == 0:
+            raw = []
+        if not isinstance(raw, list):
+            return None
+        buckets = {}
+        for boundary, lower, upper, value in raw:
+            if type(boundary) is not int or boundary not in (0, 1, 2, 3):
+                return None
+            lo, hi, value = Decimal(str(lower)), Decimal(str(upper)), float(value)
+            if lo.is_nan() or hi.is_nan() or lo >= hi or not math.isfinite(value) or value < 0:
+                return None
+            key = (lo, hi, boundary)
+            if key in buckets:
+                return None
+            buckets[key] = value
+        if not math.isclose(sum(buckets.values()), count, rel_tol=1e-9, abs_tol=1e-9):
+            return None
+        return buckets
+    except (KeyError, TypeError, ValueError, InvalidOperation, OverflowError):
+        return None
+
+
+def _bucket_overlap(buckets):
+    ordered = sorted(buckets)
+    for (lo, hi, boundary), (next_lo, _, next_boundary) in zip(ordered, ordered[1:]):
+        if next_lo < hi or (next_lo == hi and boundary in (0, 3) and next_boundary in (1, 3)):
+            return True
+    return False
+
+
+def _window_buckets(row, start, end):
+    points = row["histograms"]
+    inside = [point for point in points if start < Decimal(str(point[0])) <= end]
+    if not inside:
+        return None, "no_window_samples"
+    last = _bucket_snapshot(inside[-1][1])
+    origin = Decimal(row["metric"]["otel_start_ns"]) / Decimal(1000000000)
+    before = [point for point in points if Decimal(str(point[0])) <= start]
+    baseline = {} if start <= origin else _bucket_snapshot(before[-1][1]) if before else None
+    if last is None or baseline is None:
+        return None, "invalid_or_missing_buckets"
+    keys = set(last) | set(baseline)
+    if _bucket_overlap(keys):
+        return None, "incompatible_bucket_boundaries"
+    delta = {key: last.get(key, 0) - baseline.get(key, 0) for key in keys}
+    if any(value < 0 for value in delta.values()):
+        return None, "invalid_or_missing_buckets"
+    return {key: value for key, value in delta.items() if value}, None
+
+
 def _histograms(rows, start, end, require_metadata=False, all_services=False):
     # native 直方图：单序列（基名），count/sum 从 histogram 样本取，边界口径复用 _delta。
     groups = {}
@@ -249,7 +303,7 @@ def _histograms(rows, start, end, require_metadata=False, all_services=False):
     for row in rows[0]:
         labels = row.get("metric", {})
         dimensions = tuple(sorted((k, v) for k, v in labels.items() if k not in INTERNAL_LABELS - ({"service_name"} if all_services else set())))
-        group = groups.setdefault(dimensions, {"count": 0.0, "sum": 0.0, "valid": True, "reasons": set(), "units": set()})
+        group = groups.setdefault(dimensions, {"count": 0.0, "sum": 0.0, "valid": True, "reasons": set(), "units": set(), "buckets": {}, "buckets_valid": True})
         if "otel_metric_unit" in labels:
             group["units"].add(labels["otel_metric_unit"])
         identity = tuple(sorted((k, v) for k, v in labels.items() if k != "otel_start_ns"))
@@ -272,6 +326,13 @@ def _histograms(rows, start, end, require_metadata=False, all_services=False):
         if any(value is None for value in values.values()):
             group["valid"] = False
             continue
+        buckets, bucket_error = _window_buckets(row, start, end)
+        if bucket_error:
+            group["buckets_valid"] = False
+            group["reasons"].add(bucket_error)
+        else:
+            for key, value in buckets.items():
+                group["buckets"][key] = group["buckets"].get(key, 0) + value
         group["count"] += values["count"]
         group["sum"] += values["sum"]
         if not all(math.isfinite(value) for value in (group["count"], group["sum"])):
@@ -283,11 +344,16 @@ def _histograms(rows, start, end, require_metadata=False, all_services=False):
             group["valid"] = False
             group["reasons"].add("incompatible_units")
         valid = group["valid"]
+        if _bucket_overlap(group["buckets"]):
+            group["buckets_valid"] = False
+            group["reasons"].add("incompatible_bucket_boundaries")
+        buckets = [{"lower": str(lo), "upper": str(hi), "boundary": boundary, "count": value}
+                   for (lo, hi, boundary), value in sorted(group["buckets"].items())] if valid and group["buckets_valid"] else None
         output.append({"dimensions": dict(dimensions), "count": group["count"] if valid else None,
                        "unit": next(iter(group["units"])) if len(group["units"]) == 1 else None,
                        "sum": group["sum"] if valid else None,
                        "average": group["sum"] / group["count"] if valid and group["count"] else None,
-                       "buckets": None,
+                       "buckets": buckets,
                        "quality": {"status": "incomplete", "reasons": sorted(group["reasons"] | {"delivery_unknown"}),
                                    "deliveryEvidence": "unknown"}})
     return output
