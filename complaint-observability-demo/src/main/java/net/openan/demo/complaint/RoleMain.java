@@ -57,7 +57,7 @@ public final class RoleMain {
     public static void main(String[] args) throws Exception {
         RoleSpec spec = RoleSpec.from(System.getProperty("demo.role", args.length == 0 ? "west" : args[0]));
         String scenario = property("demo.scenario", "complaint");
-        if (!List.of("complaint", "mobile-fault", "broadband-assurance").contains(scenario)) {
+        if (!scenario.equals("complaint") && RoleMain.class.getResource("/scenario/" + scenario + ".json") == null) {
             throw new IllegalArgumentException("Unknown scenario: " + scenario);
         }
         String caseName = property("demo.case", "success");
@@ -148,11 +148,20 @@ public final class RoleMain {
                 try {
                     WorkflowEngineClientConfig config = clientConfig();
                     AgentCard transport = card(RoleSpec.TRANSPORT, "demo.transport.url");
-                    List<AgentCard> cards = List.of(
+                    List<AgentCard> cards = new ArrayList<>(List.of(
                             HttpMockAgentServer.agentCard(spec.agentName(), server.url()),
                             transport,
                             card(RoleSpec.WEST, "demo.west.url"),
-                            card(RoleSpec.EAST, "demo.east.url"));
+                            card(RoleSpec.EAST, "demo.east.url")));
+                    if (scenario.startsWith("ig")) {
+                        List<String> agents = scenarioAgents();
+                        RoleSpec[] remoteRoles = {RoleSpec.TRANSPORT, RoleSpec.WEST, RoleSpec.EAST};
+                        for (int i = 4; i < agents.size(); i++) {
+                            RoleSpec role = remoteRoles[(i - 1) % remoteRoles.length];
+                            cards.add(HttpMockAgentServer.agentCard(agents.get(i),
+                                    property("demo." + role.roleName() + ".url", "http://127.0.0.1:" + role.defaultPort())));
+                        }
+                    }
                     ownedClient = DefaultWorkflowEngineClient.owning(
                             new A2ATransport(
                                     cards,
@@ -287,6 +296,25 @@ public final class RoleMain {
         writeReport(Path.of("artifacts").resolve(runId + "." + spec.roleName() + ".json"), report);
     }
 
+    @SuppressWarnings("unchecked")
+    private static List<String> scenarioAgents() {
+        String scenario = property("demo.scenario", "complaint");
+        try (InputStream input = RoleMain.class.getResourceAsStream("/scenario/" + scenario + ".json")) {
+            Map<String, Object> data = JSON.readValue(input, new TypeReference<>() {});
+            List<String> agents = new ArrayList<>();
+            for (Map<?, ?> step : (List<Map<?, ?>>) data.get("steps")) {
+                for (Map<?, ?> task : (List<Map<?, ?>>) step.get("subtasks")) {
+                    String name = String.valueOf(task.get("agent"));
+                    if (!name.isBlank() && !agents.contains(name)) agents.add(name);
+                }
+            }
+            if (agents.remove("ServiceOperationAgent")) agents.add(0, "ServiceOperationAgent");
+            return agents;
+        } catch (IOException error) {
+            throw new IllegalStateException("Cannot load scenario " + scenario, error);
+        }
+    }
+
     private static AgentCard card(RoleSpec role, String propertyName) {
         String url = property(propertyName, "http://127.0.0.1:" + role.defaultPort());
         return HttpMockAgentServer.agentCard(role.agentName(), url);
@@ -391,6 +419,11 @@ public final class RoleMain {
 
         String agentName() {
             String scenario = property("demo.scenario", "complaint");
+            if (scenario.startsWith("ig")) {
+                List<String> agents = scenarioAgents();
+                int index = switch (this) { case WAIMO -> 0; case TRANSPORT -> 1; case WEST -> 2; case EAST -> 3; };
+                return index < agents.size() ? agents.get(index) : "Demo Support " + roleName;
+            }
             if (scenario.equals("mobile-fault")) {
                 return switch (this) {
                     case WEST -> "FME Copilot";

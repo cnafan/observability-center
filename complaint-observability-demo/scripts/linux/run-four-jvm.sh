@@ -20,7 +20,7 @@ set -euo pipefail
 case_name=${1:-success}
 run_id=${2:-four-jvm-$(date +%s%3N)}
 scenario=${3:-complaint}
-[[ "$scenario" == complaint || "$scenario" == mobile-fault || "$scenario" == broadband-assurance ]] || { echo "unknown scenario: $scenario" >&2; exit 2; }
+[[ "$scenario" == complaint || "$scenario" == mobile-fault || "$scenario" == broadband-assurance || "$scenario" =~ ^ig[0-9]{4}[a-z]?$ ]] || { echo "unknown scenario: $scenario" >&2; exit 2; }
 [[ "$scenario" == complaint || "$case_name" == success ]] || { echo "new scenarios only support success" >&2; exit 2; }
 timeout_seconds=${TIMEOUT_SECONDS:-180}
 telemetry=${ENABLE_TELEMETRY:-false}
@@ -75,6 +75,9 @@ roles = {}
 if report.get('transportMode') != 'multi-http':
     failures.append('expected multi-http')
 workflow_ids = {'complaint': '1d4c367d-9f0c-4400-85d2-caaf21ee37af-waimo', 'mobile-fault': '72315c94-a1f3-451b-9244-59fe761616cc', 'broadband-assurance': '437c6d55-6069-4b42-95d8-7d217c44612b'}
+if scenario.startswith('ig'):
+    definition = json.loads((root.parent / 'src/main/resources/scenario' / f'{scenario}.json').read_text(encoding='utf-8'))
+    workflow_ids[scenario] = definition['id']
 if report.get('workflowId') != workflow_ids[scenario]:
     failures.append('workflowId mismatch')
 
@@ -96,9 +99,16 @@ waimo = roles.get('waimo', {}).get('agentRecords', [])
 history = report.get('history', [])
 steps = [item.get('step') for item in history]
 if scenario != 'complaint':
-    if not report.get('success') or len(steps) != 5:
+    expected_tasks = sum(len(step.get('subtasks', [])) for step in definition['steps']) if scenario.startswith('ig') else 5
+    if not report.get('success') or len(steps) != expected_tasks:
         failures.append('scenario did not complete five tasks')
-    if sum(r.get('kind') == 'workflow-task' and r.get('status') == 'completed' for r in records) < 2:
+    if scenario.startswith('ig'):
+        for step in definition['steps']:
+            for task in step.get('subtasks', []):
+                if not any(item.get('agent') == task['agent'] and item.get('task') == task['description']
+                           and item.get('status') == 'success' for item in history):
+                    failures.append(f"missing completed task: {task['agent']} / {task['description']}")
+    if not scenario.startswith('ig') and sum(r.get('kind') == 'workflow-task' and r.get('status') == 'completed' for r in records) < 2:
         failures.append('expected completed HTTP agent records')
     print(json.dumps({'runId': run, 'scenario': scenario, 'success': bool(report.get('success')), 'historyCount': len(steps), 'roleCount': len(roles), 'recordCount': len(records), 'failureCount': len(failures)}, ensure_ascii=False))
     if failures:

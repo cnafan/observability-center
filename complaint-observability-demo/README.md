@@ -29,9 +29,11 @@
 | 宿主 API | 已实现（单 JVM） | `HostMain` 提供 `POST /runs`、`GET /runs/{run_id}`、`GET /healthz` 和 `POST /admin/shutdown`；`run-host.ps1` 提供验收入口 |
 | Python MockAgent 互通 | 已实现探针 | `scripts/run-mockagent-interop.ps1` 在隔离 venv 中启动 `openan-demo/mockagent` gateway，并通过 Java A2A client 发送 Task-T |
 
-### 一次运行三个场景
+### 一次运行全部场景
 
-运行 `.\scripts\run-scenarios.ps1 -EnableTelemetry`，依次生成企业专线投诉、无线基站故障现场维修（IG1501A）和家庭宽带远程修复（IG1503B）的数据。脚本支持下文的 Maven 版本参数；两个新增场景各执行 benchmark PSOP 的一条固定路径，保留原工作流 ID、Agent 和技能，使用模拟结果，不执行真实网络操作。
+运行 `.\scripts\run-scenarios.ps1 -EnableTelemetry`，依次生成企业专线投诉及 benchmark 中 19 个场景的数据。每个 benchmark 场景执行一条可结束的固定路径，保留该路径的原工作流 ID、任务、Agent 和技能；条件分支和循环已按演示路径裁剪。所有任务使用模拟结果，不执行真实网络操作。超过四个业务角色时，部分角色共用进程，报告仍记录原角色名。
+
+单独运行某个场景，例如 Windows 使用 `.\scripts\run-four-jvm.ps1 -Scenario ig1504a`，Linux 使用 `ENABLE_TELEMETRY=true bash scripts/linux/run-four-jvm.sh success <run-id> ig1504a`；场景名称为小写 benchmark 编号，既有的 IG1501A 和 IG1503B 分别使用 `mobile-fault` 和 `broadband-assurance`。Linux 批量运行使用 `ENABLE_TELEMETRY=true bash scripts/linux/run-scenarios.sh <run-id>`。脚本支持下文的 Maven 版本参数。
 
 ### 离线运行
 
