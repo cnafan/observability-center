@@ -84,6 +84,29 @@ class ScenarioDefinitionTest {
         }
     }
 
+    @Test
+    void allRemainingBenchmarkDefinitionsLoad() throws Exception {
+        List<String> scenarios = List.of("ig1501", "ig1501b", "ig1501c", "ig1502a", "ig1503a", "ig1503d",
+                "ig1504a", "ig1504b", "ig1505g", "ig1521c", "ig1523a", "ig1523b", "ig1523d",
+                "ig1523e", "ig1524b", "ig1525e", "ig1526a");
+        var ids = new java.util.HashSet<String>();
+        for (String scenario : scenarios) {
+            Workflow workflow = load("/scenario/" + scenario + ".json");
+            assertTrue(ids.add(workflow.getId()), scenario + " has a duplicate workflow ID");
+            assertTrue(!workflow.getSteps().isEmpty(), scenario + " has no steps");
+        }
+        String previous = System.getProperty("demo.scenario");
+        try {
+            System.setProperty("demo.scenario", "ig1501");
+            ComplaintControlPoint control = new ComplaintControlPoint(null, "run");
+            assertTrue(control.workflowAutomated(true).isEmpty());
+            assertTrue(control.stepAutomated("step1", true).isEmpty());
+        } finally {
+            if (previous == null) System.clearProperty("demo.scenario");
+            else System.setProperty("demo.scenario", previous);
+        }
+    }
+
     private Workflow load(String resource) throws Exception {
         try (InputStream input = getClass().getResourceAsStream(resource)) {
             Map<String, Object> raw = JSON.readValue(input, new TypeReference<>() {
