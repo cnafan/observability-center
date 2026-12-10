@@ -14,9 +14,9 @@ paths:
           application/json:
             schema:
               type: object
-              required: [service, metric, from, to]
+              required: [metric, from, to]
               properties:
-                service: { type: string, maxLength: 200 }
+                service: { type: string, minLength: 1, maxLength: 200, description: Optional exact service_name filter; omitted queries all services and includes service_name in dimensions when present }
                 metric: { type: string, description: Catalog name or Prometheus counter name or histogram base name }
                 type: { type: string, enum: [counter, histogram, gauge], description: Required for names outside the catalog }
                 from: { type: string, format: date-time }

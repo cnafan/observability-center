@@ -58,7 +58,8 @@ def _metric_names(repository, key, requested_type=None):
 
 def _samples(repository, name, service, start, end):
     seconds = int(end - start) + BASELINE_SECONDS + 2
-    expression = name + "{service_name=" + json.dumps(service, ensure_ascii=True) + "}[" + str(seconds) + "s]"
+    selector = "{service_name=" + json.dumps(service, ensure_ascii=True) + "}" if service is not None else ""
+    expression = name + selector + "[" + str(seconds) + "s]"
     params = urlencode({"query": expression, "time": str(end)})
     payload = repository._request_json(repository.prometheus_url + "/api/v1/query?" + params)
     if payload.get("status") != "success" or payload.get("warnings") or payload.get("infos"):
@@ -143,7 +144,7 @@ def query_window(repository, query):
     if end <= start or end - start > MAX_WINDOW_SECONDS:
         raise ValueError("window must be positive and at most 24 hours")
     service = query.get("service")
-    if not isinstance(service, str) or not service.strip() or len(service) > 200:
+    if "service" in query and (not isinstance(service, str) or not service.strip() or len(service) > 200):
         raise ValueError("service must be a nonempty string of at most 200 characters")
     kind, names = _metric_names(repository, query.get("metric"), query.get("type"))
     expected_kind = kind if query.get("metric") not in repository.METRICS and query.get("type") else None
@@ -158,7 +159,7 @@ def query_window(repository, query):
         overlaps = _overlapping(rows[0])
         for row in rows[0]:
             labels = row.get("metric", {})
-            dimensions = tuple(sorted((k, v) for k, v in labels.items() if k not in INTERNAL_LABELS - {"le"}))
+            dimensions = tuple(sorted((k, v) for k, v in labels.items() if k not in INTERNAL_LABELS - ({"le", "service_name"} if service is None else {"le"})))
             group = groups.setdefault(dimensions, {"value": 0, "valid": True, "reasons": set(), "units": set()})
             if "otel_metric_unit" in labels:
                 group["units"].add(labels["otel_metric_unit"])
@@ -184,17 +185,17 @@ def query_window(repository, query):
                                      "quality": {"status": "incomplete", "reasons": sorted(group["reasons"] | {"delivery_unknown"}),
                                                  "deliveryEvidence": "unknown"}})
     elif kind == "histogram":
-        result["groups"] = _histograms(rows, start, end, require_metadata=bool(expected_kind))
+        result["groups"] = _histograms(rows, start, end, require_metadata=bool(expected_kind), all_services=service is None)
     else:
-        result["groups"] = _gauges(rows[0], start, end)
+        result["groups"] = _gauges(rows[0], start, end, all_services=service is None)
     return result
 
 
-def _gauges(rows, start, end):
+def _gauges(rows, start, end, all_services=False):
     output = []
     for row in rows:
         labels = row.get("metric", {})
-        dimensions = {k: v for k, v in labels.items() if k not in INTERNAL_LABELS - {"le"}}
+        dimensions = {k: v for k, v in labels.items() if k not in INTERNAL_LABELS - ({"le", "service_name"} if all_services else {"le"})}
         dimensions["instance"] = labels.get("instance")
         reasons = {"delivery_unknown"}
         if not labels.get("instance"):
@@ -241,13 +242,13 @@ def _histogram_samples(row):
         return None
 
 
-def _histograms(rows, start, end, require_metadata=False):
+def _histograms(rows, start, end, require_metadata=False, all_services=False):
     # native 直方图：单序列（基名），count/sum 从 histogram 样本取，边界口径复用 _delta。
     groups = {}
     overlaps = _overlapping(rows[0])
     for row in rows[0]:
         labels = row.get("metric", {})
-        dimensions = tuple(sorted((k, v) for k, v in labels.items() if k not in INTERNAL_LABELS))
+        dimensions = tuple(sorted((k, v) for k, v in labels.items() if k not in INTERNAL_LABELS - ({"service_name"} if all_services else set())))
         group = groups.setdefault(dimensions, {"count": 0.0, "sum": 0.0, "valid": True, "reasons": set(), "units": set()})
         if "otel_metric_unit" in labels:
             group["units"].add(labels["otel_metric_unit"])

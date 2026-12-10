@@ -44,6 +44,8 @@ Portal[OpenAN Portal 插件] -->|POST /api/v1/observability/workflows| Query[Obs
 {"service":"complaint-waimo","metric":"workflowCount","from":"2026-12-08T01:00:00Z","to":"2026-12-08T02:00:00Z"}
 ```
 
+`service` 可省略，此时查询所有服务的同一个指标，并在返回的 `dimensions` 中保留 `service_name`；缺少该标签的序列单独分组且不包含此字段。填写 `service` 时继续精确匹配，返回格式不变。跨服务查询可能增加 Prometheus 查询负载，并扩大可访问数据范围。
+
 `metric` 可以使用现有目录中的 Counter 名称，或 Histogram 前缀，例如 `workflowDuration`。也可以填写 Prometheus 指标名，并增加 `type: "counter"`、`"histogram"` 或 `"gauge"`；Counter 名称以 `_total` 结尾，Histogram 使用 Prometheus native Histogram 的基础名称，服务将名称原样查询。通用查询需要 Collector 提供类型和单位标签，缺失或冲突时不会计算为完整数值。
 
 通用查询使用 Prometheus 中的实际名称；OTLP 写入时可能按单位添加后缀，例如 Gauge `queue_depth` 的单位为 `1` 时，本地 Prometheus 3.7.3 将其转换为 `queue_depth_ratio`。
