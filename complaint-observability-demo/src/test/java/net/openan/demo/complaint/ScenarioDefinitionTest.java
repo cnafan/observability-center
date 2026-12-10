@@ -107,6 +107,13 @@ class ScenarioDefinitionTest {
         }
     }
 
+    @Test
+    void shorterWorkflowsUseLongerSimulatedGenerationDelay() throws Exception {
+        assertEquals(30000, RoleMain.defaultDelayMillis(load("/scenario/ig1523e.json")));
+        assertEquals(20000, RoleMain.defaultDelayMillis(load("/scenario/ig1503a.json")));
+        assertEquals(10000, RoleMain.defaultDelayMillis(load("/scenario/ig1504a.json")));
+    }
+
     private Workflow load(String resource) throws Exception {
         try (InputStream input = getClass().getResourceAsStream(resource)) {
             Map<String, Object> raw = JSON.readValue(input, new TypeReference<>() {
