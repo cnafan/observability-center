@@ -13,7 +13,7 @@
  */
 import { attrsToObject } from './obs-api.js';
 import { t } from '../i18n/index.js';
-import { deriveBusinessMetrics } from './trace-metrics.js';
+import { deriveBusinessMetrics, resolveBusinessMetrics } from './trace-metrics.js';
 
 /* ---------------------------------- 基础工具 ---------------------------------- */
 
@@ -299,20 +299,20 @@ export function buildTask(summary, trace, logs, metrics) {
         automated: stepAutomated(spans, st, mainService),
     }));
 
-    // 单次执行的 token、子步骤和参与 Agent 以 Trace 为准，统计规则见 trace-metrics.js；
-    // Trace 里没有 Agent 信息时（例如模拟数据）回退到 PSOP 子任务里的 agent（去重，保持顺序）
-    const traceMetrics = deriveBusinessMetrics(spans);
-    const agents = traceMetrics.agents.slice();
-    if (agents.length === 0) {
-        for (const st of summary.psop?.steps || []) {
-            for (const sub of st.subtasks || []) {
-                if (sub.agent && !agents.includes(sub.agent)) agents.push(sub.agent);
-            }
+    // 单次执行的 token、子步骤和参与 Agent 以 Trace 为准，统计规则见 trace-metrics.js。
+    // 与页面共用 resolveBusinessMetrics 的回退规则，保证接口数据与页面展示一致：
+    // Trace 里没有 Agent 信息时（例如模拟数据）回退到 PSOP 子任务里的 agent（去重，保持顺序），
+    // 再回退到 Span 属性里的 agent 名称。查询服务的 Trace 之外没有按次执行的 token 和子步骤来源，
+    // 所以这两项不做回退。
+    const psopAgents = [];
+    for (const st of summary.psop?.steps || []) {
+        for (const sub of st.subtasks || []) {
+            if (sub.agent && !psopAgents.includes(sub.agent)) psopAgents.push(sub.agent);
         }
     }
-    if (agents.length === 0) {
-        for (const s of spans) { const a = pickAgentName(s.tags); if (a && !agents.includes(a)) agents.push(a); }
-    }
+    for (const s of spans) { const a = pickAgentName(s.tags); if (a && !psopAgents.includes(a)) psopAgents.push(a); }
+    const traceMetrics = resolveBusinessMetrics(deriveBusinessMetrics(spans), { agents: psopAgents });
+    const agents = traceMetrics.agents;
     const tokens = traceMetrics.tokens;
 
     const agentsStats = {};

@@ -39,6 +39,8 @@ const trace = [
     span('E2', 'ST', 'SendStreamingMessage', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage', 'gen_ai.agent.a2a.streaming-event': 'chunk-1', ...usage(700, 70) }),
     span('EN2', 'ST', 'SendStreamingMessage', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'SendStreamingMessage', ...usage(9, 0) }),
     span('P1', 'S2', 'SendPushNotification', 'CLIENT', { 'gen_ai.agent.name': 'Agent B' }),
+    // a push notification whose operation attribute says SendMessage: it is still a client-only operation
+    span('P2', 'S3', 'SendPushNotification', 'CLIENT', { 'gen_ai.agent.a2a.operation.name': 'SendMessage' }),
     // a delegated workflow: its steps do not count as steps of the root workflow
     span('W1', 'S2', 'workflow', 'INTERNAL'),
     span('S3', 'W1', 'step.s3', 'INTERNAL', { [A + 'workflow.step.owner_agent']: 'Agent C' }),
@@ -54,7 +56,7 @@ const m = deriveBusinessMetrics(trace);
 
 check('A2A spans are counted on the SERVER side only; client-only operations on the CLIENT side',
     isCountedA2aSpan(trace.find((s) => s.spanID === 'C1')) && !isCountedA2aSpan(trace.find((s) => s.spanID === 'C1c')) && isCountedA2aSpan(trace.find((s) => s.spanID === 'P1')));
-check('protocol calls exclude the -event / -end child spans and the CLIENT side', m.calls.length === 9, m.calls.map((s) => s.spanID).join(','));
+check('protocol calls exclude the -event / -end child spans and the CLIENT side', m.calls.length === 10, m.calls.map((s) => s.spanID).join(','));
 const bySpanId = Object.fromEntries(trace.map((s) => [s.spanID, s]));
 check('a child span is not a call even when its name was normalised to the name of the parent call',
     !isCountedA2aSpan(bySpanId.E2, bySpanId.ST) && !isCountedA2aSpan(bySpanId.EN2, bySpanId.ST) && isCountedA2aSpan(bySpanId.ST, bySpanId.S2));
@@ -95,6 +97,62 @@ check('businessMetrics prefers the trace over the task fields', (() => {
     const task = { steps: [{ name: 'legacy' }], tokens: [{ agent: 'x', tokenType: 'input', tokens: 1 }], trace: { spans: trace } };
     const b = businessMetrics(task);
     return b.steps.length === 2 && b.steps[0].name !== 'legacy' && b.tokens.length === 10;
+})());
+
+/* ---------- input shapes and degraded data ---------- */
+const sameMetrics = (a, b) => JSON.stringify([a.steps, a.substeps, a.messages, a.tokens, a.agents, a.calls.length])
+    === JSON.stringify([b.steps, b.substeps, b.messages, b.tokens, b.agents, b.calls.length]);
+const inputTotal = (r) => r.tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0);
+
+check('mixed input: spans inside children arrays and spans that only carry a parent id are both linked', (() => {
+    const mixed = trace.map((s) => ({ ...s, children: s.spanID === 'S2' ? [trace.find((x) => x.spanID === 'C2')] : undefined }));
+    const r = deriveBusinessMetrics(mixed);
+    return r.calls.length === 10 && r.steps[1].tokens.input === 112 && sameMetrics(r, m);
+})());
+check('tree input: a list that only holds the root, with the rest in children, gives the same metrics', (() => {
+    const nodes = new Map(trace.map((s) => [s.spanID, { ...s, parentSpanId: '', children: [] }]));
+    const roots = [];
+    for (const s of trace) {
+        if (nodes.has(s.parentSpanId)) nodes.get(s.parentSpanId).children.push(nodes.get(s.spanID));
+        else roots.push(nodes.get(s.spanID));
+    }
+    return roots.length === 1 && sameMetrics(deriveBusinessMetrics(roots), m);
+})());
+check('the root marker used by the tree builder is not mistaken for a missing parent', (() => {
+    const marked = trace.map((s) => ({ ...s, parentSpanId: s.parentSpanId ? s.parentSpanId : '__root__', children: undefined }));
+    const r = deriveBusinessMetrics(marked);
+    return r.warnings.length === 0 && r.steps.length === 2 && r.calls.length === 10;
+})());
+check('a parent id that is not in the trace is reported once, while the span is still counted as a call', (() => {
+    const original = console.warn;
+    const noted = [];
+    console.warn = (text) => noted.push(text);
+    try {
+        const orphan = span('ORPHAN', 'not-there', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'task-t', ...usage(1, 0) });
+        const r = deriveBusinessMetrics([...trace, orphan]);
+        const afterFirst = noted.length;
+        const again = deriveBusinessMetrics([...trace, orphan]);
+        return r.calls.length === 11 && r.warnings.some((w) => w.includes('refer to a parent that is not in the trace'))
+            && afterFirst === r.warnings.length && new Set(noted).size === noted.length
+            && noted.length === afterFirst && again.warnings.length === r.warnings.length;
+    } finally {
+        console.warn = original;
+    }
+})());
+check('A2A operations outside the name list are counted by their operation attribute and reported', (() => {
+    const extra = span('GT', 'S1', 'GetTask', 'SERVER', { 'gen_ai.agent.a2a.operation.name': 'GetTask', ...usage(11, 1) });
+    const r = deriveBusinessMetrics([...trace, extra]);
+    return r.calls.length === 11 && inputTotal(r) === 212 + 11 && r.unlistedOperations.length === 1 && r.unlistedOperations[0].operation === 'GetTask'
+        && r.warnings.some((w) => w.includes('A2A operations outside the known list'));
+})());
+check('terminal values outside the known lists count as failures and are reported; running states still fall back to the span status', (() => {
+    const blockedStep = span('S9', 'W0', 'step.s9', 'INTERNAL', { [A + 'workflow.step.name']: 's9', [A + 'workflow.step.status']: 'blocked' });
+    const blockedTask = span('C9', 'S1', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'task-t', [A + 'task.status']: 'blocked' });
+    const r = deriveBusinessMetrics([...trace, blockedStep, blockedTask]);
+    const step9 = r.steps.find((s) => s.name === 's9');
+    const task9 = r.messages.find((x) => x.startOffsetMs === blockedTask.startOffsetMs);
+    return step9.status === 'error' && task9.failed === true && r.unknownStatuses.includes('step: blocked') && r.unknownStatuses.includes('task-t: blocked')
+        && r.warnings.some((w) => w.includes('terminal values outside the known lists')) && msg('C2').failed === false;
 })());
 
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
