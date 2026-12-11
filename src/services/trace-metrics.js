@@ -57,7 +57,7 @@ const TERMINAL = {
     step: { attr: ATTR.stepStatus, failed: ['failed'], ok: ['success', 'completed'] },
     substep: { attr: ATTR.substepStatus, failed: ['failed'], ok: ['success', 'completed'] },
     'task-t': { attr: ATTR.taskStatus, failed: ['failed', 'cancelled'], ok: ['completed'] },
-    'negotiation-t': { attr: ATTR.negotiationResult, failed: ['rejected'], ok: ['accepted'] },
+    'negotiation-t': { attr: ATTR.negotiationResult, failed: ['rejected', 'failed'], ok: ['accepted'] },
     'notification-t': { attr: ATTR.notificationResult, failed: ['failed'], ok: ['sent'] },
     'authorization-t': { attr: ATTR.authorizationResult, failed: ['denied', 'error'], ok: ['allowed'] },
 };
@@ -274,6 +274,7 @@ export function deriveBusinessMetrics(spans) {
             stage: tags[ATTR.authorizationStage] || '',
             authorizationOperation: tags[ATTR.authorizationOperation] || '',
             negotiationId: tags[ATTR.negotiationId] || '',
+            negotiationResult: String(tags[ATTR.negotiationResult] || '').trim().toLowerCase(),
             round: count(tags[ATTR.negotiationRound]),
             totalRounds: count(tags[ATTR.negotiationTotalRounds]),
             provider: tags[ATTR.provider] || '',
@@ -322,13 +323,34 @@ export function deriveBusinessMetrics(spans) {
         const id = message.negotiationId || `span-${messages.indexOf(message)}`;
         let negotiation = negotiations.find((n) => n.id === id);
         if (!negotiation) {
-            negotiation = { id, rounds: 0, failed: false, inTok: 0, outTok: 0 };
+            negotiation = { id, rounds: 0, result: 'in-progress', failed: false, inTok: 0, outTok: 0 };
             negotiations.push(negotiation);
         }
         negotiation.rounds = Math.max(negotiation.rounds, message.totalRounds, message.round);
-        negotiation.failed = negotiation.failed || message.failed;
+        if (message.negotiationResult === 'accepted' || message.negotiationResult === 'rejected' || message.negotiationResult === 'failed') {
+            negotiation.result = message.negotiationResult;
+        } else if (message.failed) {
+            negotiation.result = 'failed';
+        }
+        negotiation.failed = negotiation.result === 'rejected' || negotiation.result === 'failed';
         negotiation.inTok += message.inTok;
         negotiation.outTok += message.outTok;
+    }
+
+    // A negotiation result can be emitted after the request span has ended.
+    for (const span of all) {
+        const tags = tagsOf(span);
+        if (span.kind !== 'INTERNAL' || tags[ATTR.extension] !== 'negotiation-t' || !tags[ATTR.negotiationId]) continue;
+        let negotiation = negotiations.find((n) => n.id === tags[ATTR.negotiationId]);
+        const result = String(tags[ATTR.negotiationResult] || '').trim().toLowerCase();
+        if (!['accepted', 'rejected', 'failed'].includes(result)) continue;
+        if (!negotiation) {
+            negotiation = { id: tags[ATTR.negotiationId], rounds: 0, result: 'in-progress', failed: false, inTok: 0, outTok: 0 };
+            negotiations.push(negotiation);
+        }
+        negotiation.result = result;
+        negotiation.failed = result !== 'accepted';
+        negotiation.rounds = Math.max(negotiation.rounds, count(tags[ATTR.negotiationTotalRounds]));
     }
 
     // token：所有按规则计入的 A2A 协议 Span 上的用量

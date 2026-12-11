@@ -78,6 +78,16 @@ check('negotiation in progress without an error is not a rejection', msg('C2').f
 check('notification result is read from the span', msg('C4').failed === true && msg('C4').topic === 'topic-1');
 check('authorization without a result attribute falls back to the span status', msg('C5').failed === true && msg('C5').authorizationOperation === 'add');
 check('negotiations are de-duplicated by id and the highest round is kept', m.negotiations.length === 1 && m.negotiations[0].rounds === 2 && m.negotiations[0].inTok === 55, JSON.stringify(m.negotiations));
+check('in-progress negotiation remains pending', m.negotiations[0].result === 'in-progress');
+for (const result of ['accepted', 'rejected', 'failed']) {
+    const terminal = span('N-' + result, 'S2', 'negotiation.result', 'INTERNAL', { [A + 'extension.name']: 'negotiation-t', [A + 'negotiation.id']: 'n1', [A + 'negotiation.result']: result, [A + 'negotiation.total_rounds']: 1 });
+    const n = deriveBusinessMetrics([...trace, terminal]).negotiations[0];
+    check(`negotiation terminal ${result} overrides the proposal without duplicating usage`, n.result === result && n.failed === (result !== 'accepted') && n.inTok === 55);
+}
+check('transport failure without a receiver span still creates a failed negotiation', (() => {
+    const terminal = span('NF', 'S2', 'negotiation.result', 'INTERNAL', { [A + 'extension.name']: 'negotiation-t', [A + 'negotiation.id']: 'failed-only', [A + 'negotiation.result']: 'failed' });
+    return deriveBusinessMetrics([...trace, terminal]).negotiations.some((n) => n.id === 'failed-only' && n.result === 'failed');
+})());
 const input = m.tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0);
 const output = m.tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0);
 check('tokens are the usage of the counted A2A spans', input === 212 && output === 15, `${input} / ${output}`);

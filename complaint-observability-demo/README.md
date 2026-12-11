@@ -6,6 +6,8 @@
 
 企业专线投诉中的协商请求由接收端执行一次模拟模型判断，通知的提示词生成用量记录在发送端或本地流处理步骤，授权的提示词生成用量记录在发送端。Token 数根据模拟输入输出估算，不代表真实模型调用或计费。业务视图的扩展统计包含这些通知和授权用量；消息数仍按接收端协议 Span 统计。
 
+协商请求 Span 保留发起时的 `in-progress`；结果写入发起方子步骤 Span，Portal 按协商 ID 汇总终态。未收到终态时显示 `in-progress`，不计入成功率。当前 demo 只模拟一轮协商。
+
 ```text
 运行脚本 → 4 个 Java Agent / Workflow Engine → OTLP Collector → Trace / Log / Metric 存储
                    └→ artifacts/<run-id>.json → Query Service → Portal
