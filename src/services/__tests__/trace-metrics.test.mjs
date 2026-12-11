@@ -155,5 +155,20 @@ check('terminal values outside the known lists count as failures and are reporte
         && r.warnings.some((w) => w.includes('terminal values outside the known lists')) && msg('C2').failed === false;
 })());
 
+
+check('notification usage includes client generation and local stream generation once', (() => {
+    const rows = [
+        span('N-client', '', 'SendMessage', 'CLIENT', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(12, 3) }),
+        span('N-server', 'N-client', 'SendMessage', 'SERVER', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(5, 1) }),
+        span('N-local', '', 'substep.notify', 'INTERNAL', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(7, 2) }),
+        span('N-nested', 'N-client', 'SendMessage', 'CLIENT', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(99, 99) }),
+        span('N-push', '', 'SendPushNotification', 'CLIENT', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(6, 1) }),
+        span('N-event', 'N-server', 'SendMessage-event', 'CLIENT', { [A + 'extension.name']: 'notification-t', 'gen_ai.provider.name': 'demo.mock', ...usage(99, 99) }),
+    ];
+    const result = deriveBusinessMetrics(rows);
+    return result.messages.length === 2 && result.messages[0].inTok === 5 && result.messages[1].inTok === 6
+        && result.notificationUsage.input === 19 && result.notificationUsage.output === 5;
+})());
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

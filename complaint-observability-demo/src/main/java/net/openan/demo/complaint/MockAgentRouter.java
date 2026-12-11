@@ -188,6 +188,16 @@ final class MockAgentRouter {
       try { compliance = taskT.validate(prompt); }
       finally { server.attributes(taskT.endUsage()); }
     }
+    if ("negotiation-t".equals(metadata.get("demo.extension.name"))) {
+      boolean matched;
+      taskT.beginUsage();
+      try (var scope = server.makeCurrent()) { matched = taskT.assessNegotiation(prompt); }
+      finally { server.attributes(taskT.endUsage()); }
+      if (!matched) {
+        server.error();
+        return failure(agentName, step, skill, runId, started, "negotiation.invalid", "Negotiation request rejected");
+      }
+    }
     if (compliance != null && !compliance.success()) {
       String detail =
           compliance.failure() == null

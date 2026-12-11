@@ -244,8 +244,8 @@ function A2ATTab({ task, biz }) {
     const pushFailed = pushSpans.filter((s) => s.status === 'error').length;
     const callErrs = serverSpans.filter((s) => s.status === 'error').length;
     const tokens = biz.tokens;
-    const tokIn = tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0);
-    const tokOut = tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0);
+    const tokIn = tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.input;
+    const tokOut = tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.output;
 
     return (
         <>
@@ -262,7 +262,8 @@ function A2ATTab({ task, biz }) {
                 {groups.map((g) => {
                     const gn = g.items.length;
                     const gf = g.items.filter(g.fail).length;
-                    const tok = g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0);
+                    const tok = g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0)
+                        + (g.key === 'notification' ? biz.notificationUsage.input + biz.notificationUsage.output : 0);
                     const tail = [
                         `${t('bv.a2at.tokenUsage')} ${fmtInt(tok)}`,
                         ...(g.key === 'negotiation' ? [`${t('bv.a2at.avgRounds')} ${gn ? (rounds / gn).toFixed(1) : '—'}`] : []),
@@ -293,6 +294,12 @@ function A2ATTab({ task, biz }) {
                         v.tok += (i.inTok || 0) + (i.outTok || 0);
                         if (i.rounds) v.rounds += i.rounds;
                     });
+                    if (g.key === 'notification') {
+                        for (const [topic, usage] of Object.entries(biz.notificationUsage.byTopic)) {
+                            const row = by[topic] = by[topic] || { n: 0, f: 0, tok: 0, rounds: 0 };
+                            row.tok += usage.input + usage.output;
+                        }
+                    }
                     const isNeg = g.key === 'negotiation';
                     const rows = Object.entries(by).map(([k, v]) => ({ k, ...v }));
                     const cols = [

@@ -286,6 +286,24 @@ export function deriveBusinessMetrics(spans) {
         };
     });
 
+    // Notification prompts can be generated on the sending side or by a local streaming substep.
+    // Limit this to the demo provider, whose sender and receiver usage are distinct.
+    const notificationUsage = all.filter((span) => {
+        const tags = tagsOf(span);
+        return tags[ATTR.extension] === 'notification-t' && tags[ATTR.provider] === 'demo.mock'
+            && ((span.kind === 'CLIENT' && isA2aProtocolSpan(span) && !isStreamingChildSpan(span)
+                && !CLIENT_ONLY_NAMES.has(sideOperationOf(span))
+                && !(byId.get(parentOf.get(span.spanID))?.kind === 'CLIENT'
+                    && isA2aProtocolSpan(byId.get(parentOf.get(span.spanID)))))
+                || (span.kind === 'INTERNAL' && isSubstep(span)));
+    }).reduce((total, span) => {
+        addTokens(total, span);
+        const topic = tagsOf(span)[ATTR.notificationTopic] || '';
+        const topicUsage = total.byTopic[topic] ||= { input: 0, output: 0 };
+        addTokens(topicUsage, span);
+        return total;
+    }, { input: 0, output: 0, byTopic: {} });
+
     // 协商按 negotiation.id 去重；轮数优先取 total_rounds，没有时取该协商出现过的最大轮次
     const negotiations = [];
     for (const message of messages.filter((m) => m.extension === 'negotiation-t')) {
@@ -358,7 +376,7 @@ export function deriveBusinessMetrics(spans) {
     for (const warning of warnings) warnOnce(warning);
 
     return {
-        root, steps, substeps, messages, negotiations, tokens, agents, calls,
+        root, steps, substeps, messages, negotiations, notificationUsage, tokens, agents, calls,
         ownedSteps: [...ownedSteps.values()], warnings, unlistedOperations, unknownStatuses: [...unknownStatuses],
     };
 }
