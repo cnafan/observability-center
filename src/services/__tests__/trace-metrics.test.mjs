@@ -170,5 +170,21 @@ check('notification usage includes client generation and local stream generation
         && result.notificationUsage.input === 19 && result.notificationUsage.output === 5;
 })());
 
+check('authorization usage counts demo sender once and keeps server messages and usage', (() => {
+    const tags = { [A + 'extension.name']: 'authorization-t', [A + 'authorization.policy.operation.type']: 'add' };
+    const rows = [
+        span('A-client', '', 'SendMessage', 'CLIENT', { ...tags, 'gen_ai.provider.name': 'demo.mock', ...usage(12, 3) }),
+        span('A-server', 'A-client', 'SendMessage', 'SERVER', { ...tags, ...usage(5, 1) }),
+        span('A-nested', 'A-client', 'SendMessage', 'CLIENT', { ...tags, 'gen_ai.provider.name': 'demo.mock', ...usage(99, 99) }),
+        span('A-event', 'A-client', 'SendMessage-event', 'CLIENT', { ...tags, 'gen_ai.provider.name': 'demo.mock', ...usage(99, 99) }),
+        span('A-other', '', 'SendMessage', 'CLIENT', { ...tags, 'gen_ai.provider.name': 'other', ...usage(99, 99) }),
+        span('A-push', '', 'SendPushNotification', 'CLIENT', { ...tags, 'gen_ai.provider.name': 'demo.mock', ...usage(6, 1) }),
+    ];
+    const result = deriveBusinessMetrics(rows);
+    return result.messages.length === 2 && result.messages[0].inTok === 5 && result.messages[1].inTok === 6
+        && result.authorizationUsage.input === 12 && result.authorizationUsage.output === 3
+        && result.authorizationUsage.byOperation.add.input === 12 && result.authorizationUsage.byOperation.add.output === 3;
+})());
+
 console.log(failed ? `\n${failed} FAILED` : '\nALL PASSED');
 process.exit(failed ? 1 : 0);

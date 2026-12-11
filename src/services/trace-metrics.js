@@ -286,16 +286,20 @@ export function deriveBusinessMetrics(spans) {
         };
     });
 
-    // Notification prompts can be generated on the sending side or by a local streaming substep.
-    // Limit this to the demo provider, whose sender and receiver usage are distinct.
+    // Demo prompt generation on the sender is distinct from receiver model usage.
+    const demoClientUsage = (span, extension) => {
+        const parent = byId.get(parentOf.get(span.spanID));
+        const tags = tagsOf(span);
+        return tags[ATTR.extension] === extension && tags[ATTR.provider] === 'demo.mock'
+            && span.kind === 'CLIENT' && isA2aProtocolSpan(span) && !isStreamingChildSpan(span)
+            && !CLIENT_ONLY_NAMES.has(sideOperationOf(span))
+            && !(parent?.kind === 'CLIENT' && isA2aProtocolSpan(parent));
+    };
     const notificationUsage = all.filter((span) => {
         const tags = tagsOf(span);
-        return tags[ATTR.extension] === 'notification-t' && tags[ATTR.provider] === 'demo.mock'
-            && ((span.kind === 'CLIENT' && isA2aProtocolSpan(span) && !isStreamingChildSpan(span)
-                && !CLIENT_ONLY_NAMES.has(sideOperationOf(span))
-                && !(byId.get(parentOf.get(span.spanID))?.kind === 'CLIENT'
-                    && isA2aProtocolSpan(byId.get(parentOf.get(span.spanID)))))
-                || (span.kind === 'INTERNAL' && isSubstep(span)));
+        return demoClientUsage(span, 'notification-t')
+            || (tags[ATTR.extension] === 'notification-t' && tags[ATTR.provider] === 'demo.mock'
+                && span.kind === 'INTERNAL' && isSubstep(span));
     }).reduce((total, span) => {
         addTokens(total, span);
         const topic = tagsOf(span)[ATTR.notificationTopic] || '';
@@ -303,6 +307,14 @@ export function deriveBusinessMetrics(spans) {
         addTokens(topicUsage, span);
         return total;
     }, { input: 0, output: 0, byTopic: {} });
+    const authorizationUsage = all.filter((span) => demoClientUsage(span, 'authorization-t'))
+        .reduce((total, span) => {
+            addTokens(total, span);
+            const operation = tagsOf(span)[ATTR.authorizationOperation] || '';
+            const operationUsage = total.byOperation[operation] ||= { input: 0, output: 0 };
+            addTokens(operationUsage, span);
+            return total;
+        }, { input: 0, output: 0, byOperation: {} });
 
     // 协商按 negotiation.id 去重；轮数优先取 total_rounds，没有时取该协商出现过的最大轮次
     const negotiations = [];
@@ -376,7 +388,7 @@ export function deriveBusinessMetrics(spans) {
     for (const warning of warnings) warnOnce(warning);
 
     return {
-        root, steps, substeps, messages, negotiations, notificationUsage, tokens, agents, calls,
+        root, steps, substeps, messages, negotiations, notificationUsage, authorizationUsage, tokens, agents, calls,
         ownedSteps: [...ownedSteps.values()], warnings, unlistedOperations, unknownStatuses: [...unknownStatuses],
     };
 }

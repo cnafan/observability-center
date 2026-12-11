@@ -244,8 +244,8 @@ function A2ATTab({ task, biz }) {
     const pushFailed = pushSpans.filter((s) => s.status === 'error').length;
     const callErrs = serverSpans.filter((s) => s.status === 'error').length;
     const tokens = biz.tokens;
-    const tokIn = tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.input;
-    const tokOut = tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.output;
+    const tokIn = tokens.filter((tk) => tk.tokenType === 'input').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.input + biz.authorizationUsage.input;
+    const tokOut = tokens.filter((tk) => tk.tokenType === 'output').reduce((a, tk) => a + tk.tokens, 0) + biz.notificationUsage.output + biz.authorizationUsage.output;
 
     return (
         <>
@@ -263,7 +263,8 @@ function A2ATTab({ task, biz }) {
                     const gn = g.items.length;
                     const gf = g.items.filter(g.fail).length;
                     const tok = g.items.reduce((s, i) => s + (i.inTok || 0) + (i.outTok || 0), 0)
-                        + (g.key === 'notification' ? biz.notificationUsage.input + biz.notificationUsage.output : 0);
+                        + (g.key === 'notification' ? biz.notificationUsage.input + biz.notificationUsage.output : 0)
+                        + (g.key === 'authorization' ? biz.authorizationUsage.input + biz.authorizationUsage.output : 0);
                     const tail = [
                         `${t('bv.a2at.tokenUsage')} ${fmtInt(tok)}`,
                         ...(g.key === 'negotiation' ? [`${t('bv.a2at.avgRounds')} ${gn ? (rounds / gn).toFixed(1) : '—'}`] : []),
@@ -297,6 +298,12 @@ function A2ATTab({ task, biz }) {
                     if (g.key === 'notification') {
                         for (const [topic, usage] of Object.entries(biz.notificationUsage.byTopic)) {
                             const row = by[topic] = by[topic] || { n: 0, f: 0, tok: 0, rounds: 0 };
+                            row.tok += usage.input + usage.output;
+                        }
+                    }
+                    if (g.key === 'authorization') {
+                        for (const [operation, usage] of Object.entries(biz.authorizationUsage.byOperation)) {
+                            const row = by[operation] = by[operation] || { n: 0, f: 0, tok: 0, rounds: 0 };
                             row.tok += usage.input + usage.output;
                         }
                     }
