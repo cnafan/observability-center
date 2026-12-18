@@ -50,6 +50,16 @@ class StorageQueryTests(unittest.TestCase):
         }), encoding="utf-8")
         self.repo = WorkflowRepository(self.root, "http://prom", "http://jaeger", "http://search", "logs", 1000)
 
+    def test_tasks_skip_dotted_stem_role_reports(self):
+        (self.root / "run-1.west.json").write_text(json.dumps({
+            "runId": "run-1", "workflowId": "unknown", "success": True,
+            "serviceName": "complaint-west", "history": []
+        }), encoding="utf-8")
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            tasks = self.repo.tasks()
+        self.assertEqual([task["runId"] for task in tasks], ["run-1"])
+        self.assertEqual(tasks[0]["metricServiceNames"], ["complaint-waimo", "complaint-west"])
+
     def test_native_histogram_series_and_duration_average(self):
         task = {"runId": "run-1", "workflowId": "w", "spanCount": 1,
                 "startedAt": "2026-11-28T00:00:00Z", "durationMs": 1000, "metricServiceNames": ["complaint-waimo"]}
@@ -202,6 +212,13 @@ class StorageQueryTests(unittest.TestCase):
             result = WorkflowQueryService(self.repo).get_trace("run-1", {})
         self.assertTrue(result["partial"])
         self.assertEqual(result["sourceStatus"]["trace"]["status"], "unavailable")
+
+    def test_find_returns_psop_from_startup_index(self):
+        psop = {"id": "unknown", "name": "complaint-handling"}
+        self.repo._psop_by_id = {"unknown": psop}
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            task = self.repo.find("run-1")
+        self.assertIs(task["psop"], psop)
 
     def test_detail_reports_actual_health_and_missing_psop(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value=""), \

@@ -65,6 +65,9 @@ class WorkflowRepository:
         self.opensearch_url = opensearch_url.rstrip("/")
         self.opensearch_index = opensearch_index
         self.timeout = max(int(timeout_ms), 1) / 1000
+        # PSOP 场景索引（id → 解析结果）：场景文件是静态资源，启动时读一遍建好，
+        # 之后 _find_psop 为纯内存查找；场景文件变更需重启服务生效。
+        self._psop_by_id = self._build_psop_index()
 
     @classmethod
     def from_environment(cls):
@@ -89,6 +92,10 @@ class WorkflowRepository:
         tasks = []
         for path in self.artifact_dir.glob("*.json"):
             if path.name.endswith(".storage.json") or ".role-" in path.name:
+                continue
+            # 角色报告命名 {runId}.{roleName}.json（stem 含点），主报告 {runId}.json 不含点。
+            # 按命名跳过，避免逐个打开+解析角色文件；_metric_service_names 仍按需读取它们。
+            if "." in path.stem:
                 continue
             try:
                 report = self._read_json(path)
@@ -471,16 +478,21 @@ class WorkflowRepository:
                 "steps": [{"name": item.get("task", ""), "owner": item.get("agent", ""), "status": item.get("status", "")} for item in report.get("history", [])]}
 
     @staticmethod
-    def _find_psop(workflow_id):
+    def _build_psop_index():
+        """启动时读取全部场景文件，按 psop.id 建 {id: psop} 索引（约 20 个文件、数十 KB）。"""
         scenario_dir = Path(__file__).resolve().parents[2] / "complaint-observability-demo" / "src" / "main" / "resources" / "scenario"
+        index = {}
         for path in scenario_dir.glob("*.json"):
             try:
                 psop = WorkflowRepository._read_json(path)
-                if psop.get("id") == workflow_id:
-                    return psop
             except (OSError, ValueError, TypeError, AttributeError):
                 continue
-        return None
+            if isinstance(psop, dict) and isinstance(psop.get("id"), str):
+                index[psop["id"]] = psop
+        return index
+
+    def _find_psop(self, workflow_id):
+        return self._psop_by_id.get(workflow_id)
 
     def _storage_report(self, report_path):
         storage_path = report_path.with_name(report_path.stem + ".storage.json")
