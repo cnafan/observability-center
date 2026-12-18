@@ -2596,6 +2596,11 @@ html.dark .tobs-card-foot {
     border-radius: 12px;
     border: 1px solid rgba(127, 127, 127, 0.25);
     background: rgba(127, 127, 127, 0.05);
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.obs-mcard:hover {
+    background: rgba(37, 99, 235, 0.06);
+    border-color: rgba(37, 99, 235, 0.35);
 }
 .obs-mcard-missing { opacity: 0.6; }
 .obs-mcard-head {
@@ -2624,6 +2629,7 @@ html.dark .tobs-card-foot {
 .obs-mcard-value .obs-chip-value { font-size: 16px; }
 .obs-mcard-body { display: flex; flex-direction: column; gap: 6px; }
 html.dark .obs-mcard { border-color: rgba(127, 127, 127, 0.24); background: rgba(127, 127, 127, 0.08); }
+html.dark .obs-mcard:hover { background: rgba(127, 127, 127, 0.14); border-color: rgba(127, 127, 127, 0.42); }
 
 /* ---- Trace 树折叠 + Span 关联日志（spanID 筛选跳转） ---- */
 .obs-tree-treetoggle {
