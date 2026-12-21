@@ -126,8 +126,7 @@ URL 拼接规则、请求参数、响应形态、错误语义，以及插件适�
 }
 ```
 
-`psop.steps` 为工作流步骤定义（步骤名、负责智能体、自动化标记等）；业务观测页
-的工作流步骤时间线由此派生，Token 用量从 Trace span 上的 `gen_ai.usage.*` 属性与 Metric 接口的 `gen_ai_client_inference_usage_*_tokens_total` 信号合计（附录 B）。
+`psop.steps` 为工作流步骤定义（步骤名、负责智能体、自动化标记等）；Token 用量从 Trace span 上的 `gen_ai.usage.*` 属性与 Metric 接口的 `gen_ai_client_inference_usage_*_tokens_total` 信号合计（附录 B）。
 
 ## 4. Trace 查询接口
 
@@ -566,8 +565,8 @@ Agent 子步骤终态次数，按 Agent 和执行状态统计。属性同上
   └─ POST /api/v1/observability/workflows/{id}/metrics { windowMin: 5, step: "15s" }
 ```
 
-四个接口全部成功后由适配层组装为完整任务视图（业务观测的步骤 / Token 亦由此
-派生）；任一失败则详情页显示错误与排查建议。
+四个接口全部成功后由适配层组装为完整任务视图；
+任一失败则详情页显示错误与排查建议。
 
 **Metric 页签的指标取数另走 run 级快照**（API 模式下 17 张指标卡共享）：
 
@@ -578,7 +577,7 @@ Agent 子步骤终态次数，按 Agent 和执行状态统计。属性同上
          startedAt-15s ~ startedAt+duration+30s）
 ```
 
-详情加载时的 `getMetrics`（`windowMin: 5`）用于派生业务观测数据与图表兜底；
+详情加载时的 `getMetrics`（`windowMin: 5`）用于图表兜底；
 Token 总数 = Trace span 上 `gen_ai.usage.*` 属性之和 + Metric 信号中 `gen_ai_client_inference_usage_*_tokens_total` 最后采样值之和（`tokens.metricTokens`）；
 Metric 页签挂载后改用快照请求（整页 1 个请求取代每卡 1 个，页签切换 / 重选
 同一 run 命中缓存零请求；失败不缓存，重新挂载即重试）。
@@ -605,7 +604,7 @@ Metric 页签挂载后改用快照请求（整页 1 个请求取代每卡 1 个�
 
 | 路由 | menuId | 菜单（labelKey） | order | 说明 |
 |---|---|---|---|---|
-| `/observation` | `metrics-observation` | `Observation Center`（可观测中心） | 7 | 列表 + 详情 + 业务观测 |
+| `/observation` | `metrics-observation` | `Observation Center`（可观测中心） | 7 | 列表 + 详情 |
 | `/observation/third-party` | `third-party-observability` | `Third-party Observability`（三方可观测） | 8 | 三方组件卡片（`componentExport: ThirdPartyObservability`） |
 
 两个菜单项通过 `group: "Observation Center"` 折叠为门户 Header 的一个父菜单；

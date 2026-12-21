@@ -139,8 +139,7 @@ the `psop` workflow structure:
 ```
 
 `psop.steps` holds the workflow step definitions (step name, owning agent,
-automation flags, …); the business observation page's step timeline is derived
-from it, while token usage is derived from both Trace span `gen_ai.usage.*`
+automation flags, …); token usage is derived from both Trace span `gen_ai.usage.*`
 attributes and the Metric interface's `gen_ai_client_inference_usage_*_tokens_total`
 signals (Appendix B).
 
@@ -624,9 +623,8 @@ open a task (by traceId)
   └─ POST /api/v1/observability/workflows/{id}/metrics { windowMin: 5, step: "15s" }
 ```
 
-Once all four succeed, the adapter assembles the full task view (the business
-observation steps / tokens are also derived from it; token total = Trace
-`gen_ai.usage.*` sum + Metric `gen_ai_client_inference_usage_*_tokens_total`
+Once all four succeed, the adapter assembles the full task view (token total =
+Trace `gen_ai.usage.*` sum + Metric `gen_ai_client_inference_usage_*_tokens_total`
 sum via `tokens.metricTokens`); any failure shows the
 error and troubleshooting hints on the detail page.
 
@@ -640,8 +638,8 @@ enter the Metric tab
          server-side per-run window: startedAt-15s ~ startedAt+duration+30s)
 ```
 
-The detail load's `getMetrics` (`windowMin: 5`) feeds the business observation
-derivations and the chart fallback; once the Metric tab mounts it uses the
+The detail load's `getMetrics` (`windowMin: 5`) feeds the
+chart fallback; once the Metric tab mounts it uses the
 snapshot request instead (one request for the whole page instead of one per
 card; tab switches / re-selecting the same run hit the cache with zero
 requests; failures are not cached — remounting retries).
@@ -669,7 +667,7 @@ the portal's `bundled-plugins.json` holds the preset registration):
 
 | Route | menuId | Menu (labelKey) | order | Description |
 |---|---|---|---|---|
-| `/observation` | `metrics-observation` | `Observation Center` | 7 | List + detail + business observation |
+| `/observation` | `metrics-observation` | `Observation Center` | 7 | List + detail |
 | `/observation/third-party` | `third-party-observability` | `Third-party Observability` | 8 | Third-party component cards (`componentExport: ThirdPartyObservability`) |
 
 The two menu items collapse into one parent menu in the portal header via
