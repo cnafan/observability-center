@@ -17,7 +17,9 @@
 
 """Read demo run reports and query the observability storage services."""
 
+import copy
 import json
+import logging
 import os
 import re
 from datetime import datetime, timedelta, timezone
@@ -27,6 +29,8 @@ from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
 SPAN_INDEX_PATTERN = "jaeger-jaeger-span-*"
+
+log = logging.getLogger(__name__)
 
 
 class SourceUnavailable(RuntimeError):
@@ -91,13 +95,16 @@ class WorkflowRepository:
                 "log": self._check(self.opensearch_url + "/_cluster/health")}
 
     def tasks(self):
-        if not self.artifact_dir.is_dir():
+        # 目录不存在或两次调用间被清理：stat 抛 OSError，返回空列表
+        # （glob 对消失的目录同样安全）。
+        try:
+            mtime = self.artifact_dir.stat().st_mtime_ns
+        except OSError:
             return []
         # 目录 mtime 作缓存指纹：新增/删除报告文件（造数）必然失效；编辑已有文件
         # 的内容不改变目录 mtime，需重启服务生效（与 PSOP 索引同一条款）。
-        mtime = self.artifact_dir.stat().st_mtime_ns
         if self._tasks_cache is not None and self._tasks_fingerprint == mtime:
-            return [dict(t) for t in self._tasks_cache]
+            return self._copy_tasks(self._tasks_cache)
         # 同一轮目录遍历顺带收集角色名单：角色文件 {runId}.{roleName}.json（stem 含点，
         # runId 不含点）就地读出 serviceName 归入 runId 名单，替代每任务一次的
         # glob(runId + ".*.json") 目录列举。主报告先攒着，等名单收齐再建任务。
@@ -116,6 +123,7 @@ class WorkflowRepository:
                 # AttributeError：角色文件顶层不是 JSON 对象时 .get() 抛出，
                 # 与 _build_psop_index 同款捕获，脏文件跳过不拖垮整个列表。
                 except (OSError, ValueError, TypeError, AttributeError):
+                    log.warning("skip malformed role report %s", path)
                     continue
                 continue
             try:
@@ -123,12 +131,29 @@ class WorkflowRepository:
                 if "runId" in report and "history" in report:
                     main_reports.append((report, path))
             except (OSError, ValueError, TypeError):
+                log.warning("skip unreadable report %s", path)
                 continue
-        tasks = [self._task_from_report(report, path, role_services.get(report["runId"], []))
-                 for report, path in main_reports]
-        self._tasks_fingerprint = mtime
+        tasks = []
+        for report, path in main_reports:
+            # 单个主报告畸形（如 history 为 null、.storage.json 损坏）只跳过该条，
+            # 不让整个列表接口 500。
+            try:
+                tasks.append(self._task_from_report(report, path, role_services.get(report["runId"], [])))
+            except (OSError, ValueError, TypeError):
+                log.warning("skip malformed main report %s", path)
+                continue
+        # 先 cache 后 fingerprint（顺序不可交换）：读侧先看 cache 再比指纹，此顺序
+        # 保证并发读不会看到"新指纹 + 旧数据"组合（两次引用赋值，GIL 下原子可见）。
         self._tasks_cache = tasks
-        return [dict(t) for t in tasks]
+        self._tasks_fingerprint = mtime
+        return self._copy_tasks(tasks)
+
+    @staticmethod
+    def _copy_tasks(tasks):
+        # 深拷贝：enrich_workflow_summary 只改 task 顶层字段，但嵌套列表
+        # （steps/agents/metricServiceNames 等）与缓存共享引用，下游任何原地
+        # 修改都会污染缓存，故整体深拷贝。
+        return copy.deepcopy(tasks)
 
     def find(self, run_id):
         """按标识查找任务：traceId（主键，每次执行的 trace 唯一）优先；
@@ -511,9 +536,17 @@ class WorkflowRepository:
             try:
                 psop = WorkflowRepository._read_json(path)
             except (OSError, ValueError, TypeError, AttributeError):
+                log.warning("skip malformed scenario file %s", path)
                 continue
             if isinstance(psop, dict) and isinstance(psop.get("id"), str):
+                if psop["id"] in index:
+                    log.warning("duplicate scenario id %r in %s overrides earlier file",
+                                psop["id"], path)
                 index[psop["id"]] = psop
+            else:
+                log.warning("scenario file %s has no usable id, skipped", path)
+        if not index:
+            log.warning("PSOP index is empty; scenario lookups will miss (dir: %s)", scenario_dir)
         return index
 
     def _find_psop(self, workflow_id):

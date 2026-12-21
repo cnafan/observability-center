@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
@@ -82,8 +83,18 @@ class StorageQueryTests(unittest.TestCase):
                 "runId": "run-2", "workflowId": "unknown", "success": True,
                 "serviceName": "complaint-waimo", "history": []
             }), encoding="utf-8")
+            # 显式推进目录 mtime：粗粒度文件系统（如部分 CI 挂载卷为 1s）上
+            # 两次写入可能落同一时间戳，靠真实时钟会让断言随机失败。
+            os.utime(self.root, ns=(10**18, 10**18))
             tasks = self.repo.tasks()
         self.assertEqual({task["runId"] for task in tasks}, {"run-1", "run-2"})
+
+    def test_tasks_skips_malformed_main_report_without_failing_list(self):
+        (self.root / "run-bad.json").write_text(
+            json.dumps({"runId": "run-bad", "history": None}), encoding="utf-8")
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            tasks = self.repo.tasks()
+        self.assertEqual([task["runId"] for task in tasks], ["run-1"])
 
     def test_tasks_cache_is_not_polluted_by_enrichment(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value=""):
@@ -93,6 +104,15 @@ class StorageQueryTests(unittest.TestCase):
         self.assertNotIn("automated", cached)
         self.assertNotIn("tokens", cached)
         self.assertNotIn("summaryStatus", cached)
+
+    def test_tasks_cache_is_not_polluted_by_nested_field_mutation(self):
+        with patch.object(self.repo, "_trace_id_for_run", return_value=""):
+            task = self.repo.tasks()[0]
+            task["steps"].append({"name": "extra", "owner": "", "status": ""})
+            task["metricServiceNames"].append("mutated-service")
+            cached = self.repo.tasks()[0]
+        self.assertEqual(cached["steps"], [])
+        self.assertEqual(cached["metricServiceNames"], ["complaint-waimo"])
 
     def test_native_histogram_series_and_duration_average(self):
         task = {"runId": "run-1", "workflowId": "w", "spanCount": 1,
@@ -254,7 +274,8 @@ class StorageQueryTests(unittest.TestCase):
         self.repo._psop_by_id = {"unknown": psop}
         with patch.object(self.repo, "_trace_id_for_run", return_value=""):
             task = self.repo.find("run-1")
-        self.assertIs(task["psop"], psop)
+        # tasks() 返回深拷贝（防缓存污染），psop 不再以索引内原引用暴露。
+        self.assertEqual(task["psop"], psop)
 
     def test_detail_reports_actual_health_and_missing_psop(self):
         with patch.object(self.repo, "_trace_id_for_run", return_value=""), \
