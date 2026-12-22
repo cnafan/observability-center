@@ -198,6 +198,7 @@ function Start-DemoRoles([string]$TargetScenario, [string]$TargetCase, [string]$
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
         & mvn -B -ntp dependency:build-classpath "-Dmdep.outputFile=$demoRoot\target\classpath.txt" '-Dmdep.includeScope=runtime' '-Dmdep.regenerateFile=true' @mavenOverrides
         if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        $javaExe = if ($env:JAVA_HOME) { Join-Path $env:JAVA_HOME 'bin\java.exe' } else { 'java' }
         $classPath = ((Join-Path $demoRoot 'target\classes') + ';' + (Get-Content (Join-Path $demoRoot 'target\classpath.txt') -Raw).Trim())
 
         $roles = @(
@@ -239,7 +240,7 @@ function Start-DemoRoles([string]$TargetScenario, [string]$TargetCase, [string]$
                 )
                 $stdout = Join-Path $logRoot "$TargetRunId.$($role.role).out.log"
                 $stderr = Join-Path $logRoot "$TargetRunId.$($role.role).err.log"
-                $process = Start-Process -FilePath 'java' -ArgumentList $arguments -WorkingDirectory $demoRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden -PassThru
+                $process = Start-Process -FilePath $javaExe -ArgumentList $arguments -WorkingDirectory $demoRoot -RedirectStandardOutput $stdout -RedirectStandardError $stderr -WindowStyle Hidden -PassThru
                 $processes.Add([pscustomobject]@{
                     role = $role.role; pid = $process.Id; url = $role.url; serviceName = $role.service; stdout = $stdout; stderr = $stderr
                 })
